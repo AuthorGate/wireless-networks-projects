@@ -17,6 +17,8 @@ Python 3.10+, `numpy`, `scipy`, `matplotlib`:
     python run_path2.py      # second trajectory, 4 scenarios x 50 seeds (~2 min) -> results_path2.pkl
     python make_results.py   # tables.md, tables.tex, fig_rolling.png, fig_timeseries_s2.png
 
+    python demo.py           # 10-second live demo: anchor self-test, walls appear, anchor breaks (opens a plot)
+
 All runs use fixed random seeds, so the numbers are reproducible. The saved results are included, so `make_results.py` works without re-running the experiments.
 
 ## Files
@@ -30,6 +32,13 @@ All runs use fixed random seeds, so the numbers are reproducible. The saved resu
 | `tra2.npy`, `tra3.npy` | Trajectories from the baseline repository |
 | `results.pkl`, `results_path2.pkl` | Saved results of all 600 runs |
 | `tables.md`, `tables.tex` | Result tables |
+| `demo.py` | Short live demonstration used in the discussion |
+| `sionna_radio_map.py`, `sionna_radio_map.ipynb` | Radio map of one anchor drawn with NVIDIA Sionna RT (visualizes the wall/NLOS problem) |
+| `sionna_radio_map.png` | The resulting Sionna RT radio map |
+| `fix_repo.py`, `lesson2_kalman.py` | Tools for the baseline repository: compatibility fixes, and the corrected-Kalman coverage check (45.5%). Run them inside the baseline repository folder |
+
+## Sionna RT figure
+`sionna_radio_map.ipynb` runs in Google Colab (Runtime -> Run all). It installs `sionna-rt`, places one anchor at 2.4 GHz in Sionna's built-in street scene, and saves `sionna_radio_map.png`: strong signal along the streets (line of sight), much weaker signal behind buildings. The paper's experiments use the log-distance model; Sionna is used here to visualize the problem.
 
 ## Credit and license
 Built on [abdullahalsaidi16/wsn_localization_tracking](https://github.com/abdullahalsaidi16/wsn_localization_tracking) (GPL-3.0); this code is released under GPL-3.0 as well.
