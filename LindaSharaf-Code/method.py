@@ -30,23 +30,32 @@ def cq(x, level):
 
 
 class Detector:
-    """Broken-anchor detector: a receiver that is off on (almost) all its links,
-    differently from the other anchors, for `persist` consecutive steps."""
+    """Broken-anchor detector (reciprocity test). Radio links are reciprocal: anchor j hears k as loudly
+    as k hears j, whatever walls, doors or drift are in between. A faulty receiver (or transmitter) makes
+    the median of (j hears k) - (k hears j) over all its links move far from 0. An anchor is flagged when
+    that median exceeds thr_db (6 dB) for `persist` (5) consecutive steps. Links at the receiver-sensitivity
+    floor are ignored."""
     def __init__(self, anchors, z_thr=3.5, persist=5):
         D = np.linalg.norm(anchors[:, None] - anchors[None], axis=2)
         np.fill_diagonal(D, 1.0)
         self.expected = -40.0 - 27.0 * np.log10(D)
-        self.z_thr, self.persist = z_thr, persist
+        self.z_thr, self.persist, self.thr_db, self.floor = z_thr, persist, 6.0, -99.5
         self.count = np.zeros(len(anchors), int)
         self.flagged = np.zeros(len(anchors), bool)
 
     def update(self, M, active):
-        resid = M - self.expected
-        med = np.array([np.nanmedian(resid[j, active]) for j in range(len(M))])
-        center = np.median(med[active])
-        mad = 1.4826 * np.median(np.abs(med[active] - center)) + 1e-6
-        z = (med - center) / mad
-        self.count = np.where(np.abs(z) > self.z_thr, self.count + 1, 0)
+        # Reciprocity test: the radio channel is reciprocal, so anchor j should hear k as loudly as k hears j.
+        # A faulty receiver (or transmitter) breaks this symmetry on ALL its links, while walls, doors,
+        # people and drift change both directions equally.
+        diff = M - M.T                                   # [j, k]: what j hears from k minus what k hears from j
+        diff[(M <= self.floor) | (M.T <= self.floor)] = np.nan   # ignore links at the receiver-sensitivity floor
+        med = np.zeros(len(M))
+        for j in range(len(M)):
+            d = diff[j, np.setdiff1d(active, [j])]
+            d = d[np.isfinite(d)]
+            if len(d) >= 3:                              # need a few usable links to judge
+                med[j] = np.median(d)
+        self.count = np.where(np.abs(med) > self.thr_db, self.count + 1, 0)
         self.flagged |= self.count >= self.persist
         return self.flagged.copy()
 

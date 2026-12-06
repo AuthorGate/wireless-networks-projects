@@ -14,8 +14,11 @@ Python 3.10+, `numpy`, `scipy`, `matplotlib`:
 ## Run
 
     python run_all.py        # 8 setups x 50 seeds = 400 runs (~15 min on 2 cores) -> results.pkl
-    python run_path2.py      # second trajectory, 4 scenarios x 50 seeds (~2 min) -> results_path2.pkl
+    python run_path2.py      # second trajectory, 4 scenarios x 50 seeds (~3-5 min) -> results_path2.pkl
     python make_results.py   # tables.md, tables.tex, fig_rolling.png, fig_timeseries_s2.png
+    python stats.py          # 95% confidence intervals + paired Wilcoxon tests -> stats.md, stats_table.tex
+    python hospital_eval.py hospital_rss.npz   # ray-traced hospital ward, 3 scenarios x 50 seeds (~15 min)
+    python hospital_figs.py hospital_rss.npz   # fig_hospital.png (paper) + slide figures
 
     python demo.py           # 10-second live demo: anchor self-test, walls appear, anchor breaks (opens a plot)
 
@@ -25,7 +28,7 @@ All runs use fixed random seeds, so the numbers are reproducible. The saved resu
 | File | Content |
 |---|---|
 | `sim.py` | The world: anchors, log-distance radio model with walls, drift and faults; least-squares localizer; Kalman filter |
-| `method.py` | Leave-one-anchor-out self-test, normalized conformal radius, faulty-anchor detector, all compared methods, scoring |
+| `method.py` | Leave-one-anchor-out self-test, normalized conformal radius, faulty-anchor detector (reciprocity test), all compared methods, scoring |
 | `run_all.py` | Main experiment (scenarios S1–S4, anchor density 9/16/25) |
 | `run_path2.py` | Robustness check on a second trajectory |
 | `make_results.py` | Tables and figures of the paper |
@@ -36,6 +39,16 @@ All runs use fixed random seeds, so the numbers are reproducible. The saved resu
 | `sionna_radio_map.py`, `sionna_radio_map.ipynb` | Radio map of one anchor drawn with NVIDIA Sionna RT (visualizes the wall/NLOS problem) |
 | `sionna_radio_map.png` | The resulting Sionna RT radio map |
 | `fix_repo.py`, `lesson2_kalman.py` | Tools for the baseline repository: compatibility fixes, and the corrected-Kalman coverage check (45.5%). Run them inside the baseline repository folder |
+
+| `hospital_sionna.ipynb`, `hospital_sionna.py` | Builds the hospital ward (rooms, corridor, brick walls, doors, fire doors; ITU-R P.2040 materials at 2.4 GHz) and ray-traces all anchor signals with NVIDIA Sionna RT 2.2.1 (run in Google Colab, T4 GPU, ~10 min) |
+| `hospital_rss.npz` | The ray-traced received powers (doors open / doors closed), produced by the notebook |
+| `hospital_eval.py`, `hospital_figs.py` | Runs the method on the ray-traced ward; makes its figures |
+| `hospital_results.md`, `hospital_tables.tex`, `fig_hospital.png`, `fig_hospital_rolling.png` | Hospital results and figures |
+| `stats.py`, `stats.md` | Confidence intervals and significance tests |
+| `slide_charts.py` | Presentation versions of the charts |
+
+## Hospital ward case study (NVIDIA Sionna RT)
+`hospital_sionna.ipynb` (Google Colab, Runtime -> Run all) builds a 50 m x 50 m ward and ray-traces line of sight, reflections and transmission through walls (up to 6 interactions, 10^6 rays per anchor) from each of the 16 ceiling anchors to every other anchor and to a 2 m grid of tag positions, for two versions: doors open, and doors + fire doors closed. A free-space self-test must print PASS. `hospital_eval.py` then replays the same trajectory on these powers (+4 dB fluctuation per reading, -100 dBm sensitivity) with the unchanged method and baselines.
 
 ## Sionna RT figure
 `sionna_radio_map.ipynb` runs in Google Colab (Runtime -> Run all). It installs `sionna-rt`, places one anchor at 2.4 GHz in Sionna's built-in street scene, and saves `sionna_radio_map.png`: strong signal along the streets (line of sight), much weaker signal behind buildings. The paper's experiments use the log-distance model; Sionna is used here to visualize the problem.
