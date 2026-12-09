@@ -1,0 +1,47 @@
+# LTE 4G Project - Startup Commands
+# srsRAN + ZeroMQ + Network Namespace
+
+# 1. Create Network Namespace
+sudo ip netns add lte-test
+sudo ip netns exec lte-test ip link set lo up
+
+# 2. Create and configure veth interfaces
+sudo ip link add veth-host type veth peer name veth-lte
+sudo ip link set veth-lte netns lte-test
+
+sudo ip addr add 10.200.1.1/30 dev veth-host
+sudo ip link set veth-host up
+
+sudo ip netns exec lte-test ip addr add 10.200.1.2/30 dev veth-lte
+sudo ip netns exec lte-test ip link set veth-lte up
+
+# 3. Enable local address acceptance for EPC
+sudo sysctl -w net.ipv4.conf.srs_spgw_sgi.accept_local=1
+
+# 4. Start EPC (Terminal 1)
+cd ~/srsRAN_4G
+sudo ./build/srsepc/src/srsepc
+
+# 5. Start eNodeB (Terminal 2)
+cd ~/srsRAN_4G
+sudo ./build/srsenb/src/srsenb /root/.config/srsran/enb-lte-test.conf
+
+# 6. Start UE inside Namespace (Terminal 3)
+sudo ip netns exec lte-test /home/layal/srsRAN_4G/build/srsue/src/srsue /root/.config/srsran/ue-lte-test.conf
+
+# 7. Verify UE connectivity (Terminal 4)
+sudo ip netns exec lte-test ping -I tun_srsue -c 5 172.16.0.1
+
+# 8. Start iperf3 Server (Terminal 5)
+iperf3 -s -B 172.16.0.1
+
+# 9. TCP Uplink Throughput Test
+sudo ip netns exec lte-test iperf3 -c 172.16.0.1 -B 172.16.0.3 -t 10
+
+# 10. TCP Downlink Throughput Test
+sudo ip netns exec lte-test iperf3 -c 172.16.0.1 -B 172.16.0.3 -R -t 10
+
+# 11. UDP Uplink Test (5, 10, 15 Mbps)
+sudo ip netns exec lte-test iperf3 -c 172.16.0.1 -B 172.16.0.3 -u -b 5M -t 10
+sudo ip netns exec lte-test iperf3 -c 172.16.0.1 -B 172.16.0.3 -u -b 10M -t 10
+sudo ip netns exec lte-test iperf3 -c 172.16.0.1 -B 172.16.0.3 -u -b 15M -t 10

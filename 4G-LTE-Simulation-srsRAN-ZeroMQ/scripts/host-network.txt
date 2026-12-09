@@ -1,0 +1,4 @@
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+enp0s3           UP             10.0.2.15/24 fd17:625c:f037:2:d96b:5ddb:639a:b4cd/64 fd17:625c:f037:2:3bb6:1bed:1c19:d928/64 fe80::4a87:1b8c:e842:cc27/64 
+srs_spgw_sgi     UNKNOWN        172.16.0.1/24 fe80::dc56:57f8:a95e:f4d0/64 
+veth-host@if5    UP             10.200.1.1/30 fe80::cc0f:c2ff:fe24:c2cb/64 
