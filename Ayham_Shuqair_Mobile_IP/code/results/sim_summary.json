@@ -1,0 +1,341 @@
+{
+  "meta": {
+    "runs": 400,
+    "trip_seconds": 2701,
+    "route_km": 40.0,
+    "ps_towers": 6,
+    "il_towers": 7,
+    "restricted_km": [
+      [
+        7.0,
+        13.5
+      ],
+      [
+        17.0,
+        26.0
+      ],
+      [
+        30.0,
+        35.0
+      ]
+    ],
+    "checkpoint": [
+      15.0,
+      300
+    ],
+    "params": {
+      "fc_mhz": 900.0,
+      "h_bs": 30.0,
+      "h_ms": 1.5,
+      "ptx_dbm": 43.0,
+      "sigma_db": 6.0,
+      "dcorr_m": 100.0,
+      "rss_min": -102.0,
+      "l2_switch_s": 0.5,
+      "mip_reg_s": 0.07,
+      "app_reconnect_s": 3.1,
+      "pdp_loss_s": 5.0,
+      "app_timeout_s": 15.0
+    }
+  },
+  "aggregate": {
+    "A Palestinian SIM only": {
+      "session_breaks": {
+        "mean": 16.88,
+        "p90": 21.0
+      },
+      "interruption_s": {
+        "mean": 370.97,
+        "p90": 426.24
+      },
+      "network_switches": {
+        "mean": 0.0,
+        "p90": 0.0
+      },
+      "ip_changes": {
+        "mean": 16.88,
+        "p90": 21.0
+      },
+      "pingpong": {
+        "mean": 0.0,
+        "p90": 0.0
+      },
+      "coverage_gap_s": {
+        "mean": 330.44,
+        "p90": 378.0
+      },
+      "time_on_ps_pct": {
+        "mean": 100.0,
+        "p90": 100.0
+      },
+      "usable_pct": {
+        "mean": 86.27,
+        "p90": 88.31
+      }
+    },
+    "B Palestinian SIM + Mobile IP": {
+      "session_breaks": {
+        "mean": 2.83,
+        "p90": 5.0
+      },
+      "interruption_s": {
+        "mean": 337.94,
+        "p90": 387.52
+      },
+      "network_switches": {
+        "mean": 0.0,
+        "p90": 0.0
+      },
+      "ip_changes": {
+        "mean": 16.88,
+        "p90": 21.0
+      },
+      "pingpong": {
+        "mean": 0.0,
+        "p90": 0.0
+      },
+      "coverage_gap_s": {
+        "mean": 330.44,
+        "p90": 378.0
+      },
+      "time_on_ps_pct": {
+        "mean": 100.0,
+        "p90": 100.0
+      },
+      "usable_pct": {
+        "mean": 87.49,
+        "p90": 89.27
+      }
+    },
+    "C Dual-SIM, strongest signal": {
+      "session_breaks": {
+        "mean": 71.4,
+        "p90": 80.0
+      },
+      "interruption_s": {
+        "mean": 257.81,
+        "p90": 290.3
+      },
+      "network_switches": {
+        "mean": 71.37,
+        "p90": 80.0
+      },
+      "ip_changes": {
+        "mean": 71.4,
+        "p90": 80.0
+      },
+      "pingpong": {
+        "mean": 31.18,
+        "p90": 39.0
+      },
+      "coverage_gap_s": {
+        "mean": 7.03,
+        "p90": 13.0
+      },
+      "time_on_ps_pct": {
+        "mean": 52.12,
+        "p90": 55.13
+      },
+      "usable_pct": {
+        "mean": 90.46,
+        "p90": 91.85
+      }
+    },
+    "D Dual-SIM, PS-preferred + hysteresis": {
+      "session_breaks": {
+        "mean": 44.91,
+        "p90": 54.0
+      },
+      "interruption_s": {
+        "mean": 177.12,
+        "p90": 210.62
+      },
+      "network_switches": {
+        "mean": 44.86,
+        "p90": 54.0
+      },
+      "ip_changes": {
+        "mean": 44.91,
+        "p90": 54.0
+      },
+      "pingpong": {
+        "mean": 12.72,
+        "p90": 18.1
+      },
+      "coverage_gap_s": {
+        "mean": 18.0,
+        "p90": 25.1
+      },
+      "time_on_ps_pct": {
+        "mean": 72.73,
+        "p90": 75.53
+      },
+      "usable_pct": {
+        "mean": 93.44,
+        "p90": 94.58
+      }
+    },
+    "E Proposed: D + Mobile IP": {
+      "session_breaks": {
+        "mean": 0.0,
+        "p90": 0.0
+      },
+      "interruption_s": {
+        "mean": 43.53,
+        "p90": 54.16
+      },
+      "network_switches": {
+        "mean": 44.86,
+        "p90": 54.0
+      },
+      "ip_changes": {
+        "mean": 44.91,
+        "p90": 54.0
+      },
+      "pingpong": {
+        "mean": 12.72,
+        "p90": 18.1
+      },
+      "coverage_gap_s": {
+        "mean": 18.0,
+        "p90": 25.1
+      },
+      "time_on_ps_pct": {
+        "mean": 72.73,
+        "p90": 75.53
+      },
+      "usable_pct": {
+        "mean": 98.39,
+        "p90": 98.71
+      }
+    }
+  },
+  "hysteresis_sweep": [
+    {
+      "hyst_db": 0.0,
+      "mobile_ip": false,
+      "switches": 100.37,
+      "pingpong": 61.3,
+      "breaks": 100.42,
+      "interruption_s": 350.77799999999587,
+      "time_on_ps_pct": 82.4516845612736
+    },
+    {
+      "hyst_db": 0.0,
+      "mobile_ip": true,
+      "switches": 100.37,
+      "pingpong": 61.3,
+      "breaks": 0.0,
+      "interruption_s": 88.67890000000364,
+      "time_on_ps_pct": 82.4516845612736
+    },
+    {
+      "hyst_db": 2.0,
+      "mobile_ip": false,
+      "switches": 77.67,
+      "pingpong": 38.72,
+      "breaks": 77.77,
+      "interruption_s": 286.83699999999635,
+      "time_on_ps_pct": 79.53498704183636
+    },
+    {
+      "hyst_db": 2.0,
+      "mobile_ip": true,
+      "switches": 77.67,
+      "pingpong": 38.72,
+      "breaks": 0.0,
+      "interruption_s": 69.59480000000289,
+      "time_on_ps_pct": 79.53498704183636
+    },
+    {
+      "hyst_db": 4.0,
+      "mobile_ip": false,
+      "switches": 58.77,
+      "pingpong": 22.42,
+      "breaks": 58.89,
+      "interruption_s": 225.73699999999695,
+      "time_on_ps_pct": 76.27656423546836
+    },
+    {
+      "hyst_db": 4.0,
+      "mobile_ip": true,
+      "switches": 58.77,
+      "pingpong": 22.42,
+      "breaks": 0.0,
+      "interruption_s": 54.230300000002316,
+      "time_on_ps_pct": 76.27656423546836
+    },
+    {
+      "hyst_db": 6.0,
+      "mobile_ip": false,
+      "switches": 44.73,
+      "pingpong": 12.39,
+      "breaks": 44.88,
+      "interruption_s": 176.72099999999756,
+      "time_on_ps_pct": 72.93187708256201
+    },
+    {
+      "hyst_db": 6.0,
+      "mobile_ip": true,
+      "switches": 44.73,
+      "pingpong": 12.39,
+      "breaks": 0.0,
+      "interruption_s": 43.21530000000185,
+      "time_on_ps_pct": 72.93187708256201
+    },
+    {
+      "hyst_db": 8.0,
+      "mobile_ip": false,
+      "switches": 33.78,
+      "pingpong": 6.86,
+      "breaks": 33.93,
+      "interruption_s": 136.5719999999981,
+      "time_on_ps_pct": 69.67715660866347
+    },
+    {
+      "hyst_db": 8.0,
+      "mobile_ip": true,
+      "switches": 33.78,
+      "pingpong": 6.86,
+      "breaks": 0.0,
+      "interruption_s": 34.85590000000141,
+      "time_on_ps_pct": 69.67715660866347
+    },
+    {
+      "hyst_db": 10.0,
+      "mobile_ip": false,
+      "switches": 25.21,
+      "pingpong": 3.59,
+      "breaks": 25.38,
+      "interruption_s": 104.87699999999866,
+      "time_on_ps_pct": 66.4987041836357
+    },
+    {
+      "hyst_db": 10.0,
+      "mobile_ip": true,
+      "switches": 25.21,
+      "pingpong": 3.59,
+      "breaks": 0.0,
+      "interruption_s": 28.638100000001046,
+      "time_on_ps_pct": 66.4987041836357
+    },
+    {
+      "hyst_db": 12.0,
+      "mobile_ip": false,
+      "switches": 18.55,
+      "pingpong": 1.9,
+      "breaks": 18.73,
+      "interruption_s": 80.38699999999902,
+      "time_on_ps_pct": 63.48389485375787
+    },
+    {
+      "hyst_db": 12.0,
+      "mobile_ip": true,
+      "switches": 18.55,
+      "pingpong": 1.9,
+      "breaks": 0.0,
+      "interruption_s": 23.97900000000071,
+      "time_on_ps_pct": 63.48389485375787
+    }
+  ]
+}

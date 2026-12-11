@@ -1,0 +1,53 @@
+\section{System Description}
+\label{sec:2}
+\subsection{Mobile IP background}
+\myMIP{} separates identity from location: the \textbf{home address} never changes, and a \textbf{care-of address} (\myCoA{}) says where the mobile node (\myMN{}) is now~\cite{rfc5944}. A home agent (\myHA{}) keeps a binding home address$\rightarrow$\myCoA{}; a correspondent node (\myCN{}) always addresses the home address. Operation has three steps: the \myMN{} detects a move; it sends an authenticated Registration Request with its new \myCoA{} and the \myHA{} replies and updates the binding; the \myHA{} tunnels packets for the home address to the \myCoA{}. With reverse tunnelling~\cite{rfc3024}, replies also return through the \myHA{}. Known issues are triangle routing, one round trip per registration, NAT traversal (solved by tunnelling in UDP~\cite{rfc3519}) and the need to authenticate registrations.
+
+\subsection{Handover and hysteresis}
+Below the IP layer, a handover moves the radio link between cells or networks~\cite{rappaport2002}. Switching as soon as another signal is stronger causes ping-pong where shadowing makes signals cross. A hysteresis margin $H$ (switch only if the other side is better by $H$\,dB) and a time-to-trigger (\myTTT{}) reduce ping-pong at the price of staying longer on a weaker link.
+
+\subsection{Proposed architecture}
+Fig.~\ref{fig:arch} shows the system. The phone may be on a Palestinian 3G network, an Israeli network or a Wi-Fi hotspot; each gives a different \myCoA{}. The \myHA{}, hosted in Palestine, keeps the binding and tunnels traffic inside UDP. The correspondent sees only the home address.
+
+\begin{figure}[!t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[font=\small,
+  box/.style={draw=black!40, rounded corners=3pt, align=center, inner sep=4pt, fill=white},
+  ha/.style={box, draw=accent, line width=1pt, fill=accent!10},
+  arr/.style={-{Stealth[length=2mm]}, draw=black!60}, tun/.style={arr, dashed}]
+\node[box] (mn) at (0,0) {\textbf{Mobile node}\\home 10.70.0.2};
+\node[box] (n1) at (3.6,1.5) {\textbf{Palestinian 3G}\\CoA 1};
+\node[box] (n2) at (3.6,0) {\textbf{Israeli network}\\CoA 2};
+\node[box] (n3) at (3.6,-1.5) {\textbf{Wi-Fi hotspot}\\CoA 3};
+\node[ha] (ha) at (7.2,0) {\textbf{Home agent}\\in Palestine\\binding, HMAC};
+\node[box] (cn) at (10.4,0) {\textbf{Correspondent}\\sees home\\address only};
+\draw[arr] (mn.east)--(n1.west); \draw[arr] (mn.east)--(n2.west); \draw[arr] (mn.east)--(n3.west);
+\draw[tun] (n1.east)--(ha.west); \draw[tun] (n2.east)--(ha.west); \draw[tun] (n3.east)--(ha.west);
+\draw[arr] (ha.east)--(cn.west);
+\node[text=black!60, font=\footnotesize] at (5.4,2.3) {UDP tunnel through CGNAT};
+\end{tikzpicture}}
+\caption{Proposed architecture.}
+\label{fig:arch}
+\end{figure}
+
+\begin{table}[!t]
+\centering
+\caption{Design choices and the Palestinian constraint behind each}
+\label{tab:design}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\toprule
+Choice & Reason \\
+\midrule
+Tunnel inside UDP & Users sit behind \myCGNAT{}; IP-in-IP cannot cross NAT \\
+Co-located \myCoA{}, no \myFA{} & No operator runs foreign agents for us \\
+Reverse tunnelling & Visited networks never filter a foreign source \\
+\myHMAC{}-SHA256 + replay check & No one can redirect a user's traffic \\
+\myHA{} hosted in Palestine & Short round trip; traffic under Palestinian control \\
+Palestinian-preferred handover, $H{=}6$\,dB, \myTTT{} 2\,s & Stay on the Palestinian network while usable \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:design} lists the design choices. Registration carries \{home address, \myCoA{}, lifetime, identification, flags, \myHMAC{}\}; the \myHA{} rejects a bad signature (code 131) or a non-increasing identification (code 133) and binds the home address to the \emph{observed} source address and port, which follows the NAT mapping. Tunnel overhead is 37 bytes per packet: about 3\% for 1,200-byte video packets and 23\% for 160-byte voice frames.
