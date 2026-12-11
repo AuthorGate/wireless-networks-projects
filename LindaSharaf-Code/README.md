@@ -53,5 +53,33 @@ All runs use fixed random seeds, so the numbers are reproducible. The saved resu
 ## Sionna RT figure
 `sionna_radio_map.ipynb` runs in Google Colab (Runtime -> Run all). It installs `sionna-rt`, places one anchor at 2.4 GHz in Sionna's built-in street scene, and saves `sionna_radio_map.png`: strong signal along the streets (line of sight), much weaker signal behind buildings. The paper's experiments use the log-distance model; Sionna is used here to visualize the problem.
 
+## Extended (journal) version: extra experiments, analysis check, measured data
+
+    python extra_experiments.py              # sensitivity (W, c, alpha, beacon period, fault size), adaptive Kalman
+                                             # baseline, time series, detector trade-off, 20 tags at once
+                                             # (~30 min on 2 cores) -> extra_results.pkl
+    python theory_check.py                   # anchor-target mismatch delta+ and conditional coverage -> theory_check.pkl
+    python real_data.py <utahcir> <rti> <umich>   # the three measured data sets -> real_results.pkl (~10 min)
+    python extra_figs.py <utahcir>           # tables tab_*.tex and figures fig_conditional.png,
+                                             # fig_real_office.png, fig_real_reciprocity.png
+
+`method.py` now also contains the adaptive Kalman filter baseline (`AdaptiveKalman`, innovation-based
+estimation of R) and options for the window, stabilizer, beacon period and fault size; with the default
+options it reproduces the original 600 runs exactly.
+
+**Measured data sets (not included; download them from their sources):**
+| Folder argument | Data set | Where |
+|---|---|---|
+| `<utahcir>` | 44-node office network, channel impulse responses (folder containing `savedSig.mat`, `deviceLocs.mat`) | CRAWDAD utah/cir on IEEE DataPort (free IEEE account) |
+| `<rti>` | 10-node basement network, 8 channels, person walking | `git clone https://github.com/npatwari/rti` |
+| `<umich>` | 14-node Mica2 network, people entering/leaving a lab (folder containing `Y.mat`) | CRAWDAD umich/rss on IEEE DataPort |
+
+| File | Content |
+|---|---|
+| `extra_experiments.py`, `extra_results.pkl` | Additional simulation experiments and their saved results |
+| `theory_check.py`, `theory_check.pkl` | Checks of the analysis (Propositions 1-2) |
+| `real_data.py`, `real_results.pkl` | Validation on the three measured data sets |
+| `extra_figs.py`, `tab_*.tex`, `fig_conditional.png`, `fig_real_*.png` | Tables and figures of the extended paper |
+
 ## Credit and license
 Built on [abdullahalsaidi16/wsn_localization_tracking](https://github.com/abdullahalsaidi16/wsn_localization_tracking) (GPL-3.0); this code is released under GPL-3.0 as well.

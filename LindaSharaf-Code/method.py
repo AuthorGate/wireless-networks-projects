@@ -13,6 +13,7 @@ Methods (all promise 90% coverage):
   N       ours, normalized: errors scaled by each case's 'fit' clue (readings disagreement)
   G       ours, geometry:   errors scaled by each case's textbook geometric difficulty
   U_aci, N_aci  ours + online correction fed ONLY by anchors
+  AKF     adaptive Kalman filter (innovation-based R estimate, Mohamed & Schwarz 1999) - extra baseline
 """
 import numpy as np
 from sim import grid_anchors, repo_path, RadioWorld, localize_batch, localize, Kalman
@@ -20,7 +21,7 @@ from sim import grid_anchors, repo_path, RadioWorld, localize_batch, localize, K
 SIDE = 50.0
 CHI2_90 = 4.605
 OURS = ['U', 'N', 'G']
-METHODS = ['KF', 'SURVEY', 'ORACLE', 'INTERM'] + OURS + ['U_aci', 'N_aci']
+METHODS = ['KF', 'SURVEY', 'ORACLE', 'INTERM'] + OURS + ['U_aci', 'N_aci', 'AKF']
 
 
 def cq(x, level):
@@ -35,11 +36,11 @@ class Detector:
     the median of (j hears k) - (k hears j) over all its links move far from 0. An anchor is flagged when
     that median exceeds thr_db (6 dB) for `persist` (5) consecutive steps. Links at the receiver-sensitivity
     floor are ignored."""
-    def __init__(self, anchors, z_thr=3.5, persist=5):
+    def __init__(self, anchors, z_thr=3.5, persist=5, thr_db=6.0):
         D = np.linalg.norm(anchors[:, None] - anchors[None], axis=2)
         np.fill_diagonal(D, 1.0)
         self.expected = -40.0 - 27.0 * np.log10(D)
-        self.z_thr, self.persist, self.thr_db, self.floor = z_thr, persist, 6.0, -99.5
+        self.z_thr, self.persist, self.thr_db, self.floor = z_thr, persist, thr_db, -99.5
         self.count = np.zeros(len(anchors), int)
         self.flagged = np.zeros(len(anchors), bool)
 
@@ -70,6 +71,29 @@ def self_test(M, A, active):
     return np.linalg.norm(est - A[act], axis=1), info
 
 
+class AdaptiveKalman(Kalman):
+    """Innovation-based adaptive estimation (IAE) of the measurement noise R:
+    R_t = mean(nu nu^T over the last `window` innovations) - H P_prior H^T, kept positive definite."""
+    def __init__(self, x0, R, window=30, r_min=0.25, **kw):
+        super().__init__(x0, R, **kw)
+        self.window, self.r_min, self.nus = window, r_min, []
+
+    def step(self, z):
+        self.x = self.A @ self.x
+        self.P = self.A @ self.P @ self.A.T + self.Q
+        nu = z - self.H @ self.x
+        self.nus = (self.nus + [nu])[-self.window:]
+        if len(self.nus) >= 5:
+            C = np.mean([np.outer(v, v) for v in self.nus], axis=0) - self.H @ self.P @ self.H.T
+            w, V = np.linalg.eigh((C + C.T) / 2)
+            self.R = V @ np.diag(np.maximum(w, self.r_min)) @ V.T
+        S = self.H @ self.P @ self.H.T + self.R
+        K = self.P @ self.H.T @ np.linalg.inv(S)
+        self.x = self.x + K @ nu
+        self.P = (np.eye(4) - K @ self.H) @ self.P
+        return self.H @ self.x, self.H @ self.P @ self.H.T
+
+
 def scenario_events(world, scenario, t, T):
     if scenario == 'S2' and t == T // 2:          # walls appear: floor split into 4 rooms
         world.walls = [((SIDE / 2, 0), (SIDE / 2, SIDE)), ((0, SIDE / 2), (SIDE, SIDE / 2))]
@@ -80,13 +104,14 @@ def scenario_events(world, scenario, t, T):
 
 
 def simulate(scenario, seed=0, per_row=4, alpha=0.1, W=15, gamma=0.02,
-             oracle_window=100, p_feedback=0.1, keep_series=False, path_name='tra3'):
+             oracle_window=100, p_feedback=0.1, keep_series=False, path_name='tra3',
+             c=1.0, beacon_every=1, fault_db=12.0, det_thr=6.0, det_persist=5, fault_anchor=5):
     rng = np.random.default_rng(seed)
     A = grid_anchors(SIDE, per_row)
     path = repo_path(SIDE, path_name)
     T = len(path)
     world = RadioWorld(A, rng=rng)
-    det = Detector(A)
+    det = Detector(A, persist=det_persist, thr_db=det_thr)
 
     # ---- baselines' one-time survey (clean conditions, before tracking starts) ----
     survey = rng.uniform(0, SIDE, (100, 2))
@@ -95,6 +120,7 @@ def simulate(scenario, seed=0, per_row=4, alpha=0.1, W=15, gamma=0.02,
     surv_err = sx - survey
     r_survey = cq(np.linalg.norm(surv_err, axis=1), 1 - alpha)
     kf = Kalman(path[0], np.cov(surv_err.T))
+    akf = AdaptiveKalman(path[0], np.cov(surv_err.T))
 
     pool_s, pool_phi = [], []
     lvl = {'U_aci': alpha, 'N_aci': alpha, 'ORACLE': alpha, 'INTERM': alpha}
@@ -102,27 +128,33 @@ def simulate(scenario, seed=0, per_row=4, alpha=0.1, W=15, gamma=0.02,
     rad = {m: np.zeros(T) for m in METHODS}
     inside = {m: np.zeros(T, bool) for m in METHODS}
     err_z, err_x, flags_t = np.zeros(T), np.zeros(T), []
+    rec = {'tgt_phi': np.zeros((T, 3)), 'anc_s': [], 'anc_phi': [], 'xhat': np.zeros((T, 2))}
 
     for t, x in enumerate(path):
         scenario_events(world, scenario, t, T)
+        if scenario == 'S4' and t == T // 2:
+            world.faulty = {fault_anchor: fault_db}
 
-        # ---- anchor self-test ----
-        M = world.anchor_rssi()
-        flags = det.update(M, np.where(~det.flagged)[0])
-        active = np.where(~flags)[0]
-        s_t, phi_t = self_test(M, A, active)
-        pool_s.append(s_t); pool_phi.append(phi_t)
+        # ---- anchor self-test (every `beacon_every` steps; the window holds the last W rounds) ----
+        if t % beacon_every == 0:
+            M = world.anchor_rssi()
+            flags = det.update(M, np.where(~det.flagged)[0])
+            active = np.where(~flags)[0]
+            s_t, phi_t = self_test(M, A, active)
+            pool_s.append(s_t); pool_phi.append(phi_t)
         S = np.concatenate(pool_s[-W:]); PHI = np.vstack(pool_phi[-W:])
 
         # ---- target ----
         z, phi = localize(world.target_rssi(x)[active], A[active])
         xf, Pf = kf.step(z)
+        xa, Pa = akf.step(z)
+        if keep_series:
+            rec['tgt_phi'][t] = phi; rec['anc_s'].append(s_t); rec['anc_phi'].append(phi_t); rec['xhat'][t] = z
         e = np.linalg.norm(z - x)
         err_z[t], err_x[t] = e, np.linalg.norm(xf - x)
         flags_t.append(flags)
 
         # ---- our circles ----
-        c = 1.0
         def radius(v, level, q=phi):
             if v == 'U':
                 return cq(S, level)
@@ -141,6 +173,9 @@ def simulate(scenario, seed=0, per_row=4, alpha=0.1, W=15, gamma=0.02,
         d = xf - x
         rad['KF'][t] = np.sqrt(CHI2_90 * np.linalg.eigvalsh(Pf)[-1])
         inside['KF'][t] = d @ np.linalg.inv(Pf) @ d <= CHI2_90
+        da = xa - x
+        rad['AKF'][t] = np.sqrt(CHI2_90 * np.linalg.eigvalsh(Pa)[-1])
+        inside['AKF'][t] = da @ np.linalg.inv(Pa) @ da <= CHI2_90
         rad['SURVEY'][t] = r_survey
         for name, hist in [('ORACLE', true_hist), ('INTERM', interm_hist)]:
             L = float(np.clip(1 - lvl[name], 0.5, 0.999))
@@ -153,12 +188,12 @@ def simulate(scenario, seed=0, per_row=4, alpha=0.1, W=15, gamma=0.02,
             interm_hist.append(e)
 
         for m in METHODS:
-            if m != 'KF':
+            if m not in ('KF', 'AKF'):
                 inside[m][t] = e <= rad[m][t]
 
     flags_t = np.array(flags_t)
     res = {'T': T, 'err_z': err_z, 'err_x': err_x, 'flags': flags_t,
-           'rad': rad, 'inside': inside}
+           'rad': rad, 'inside': inside, 'path': path, **(rec if keep_series else {})}
     return res if keep_series else summarize(res, scenario)
 
 

@@ -84,7 +84,7 @@ def events(world, scenario, t, T):
         world.faulty = {5: 12.0}
 
 SCEN = {'H1': 'Ward in use (doors open)', 'H2': 'Doors and fire doors close', 'H3': 'Anchor 5 fails'}
-NAMES = {'KF': 'Kalman ellipse', 'SURVEY': 'One-time survey', 'INTERM': 'Oracle, 10% truth',
+NAMES = {'KF': 'Kalman ellipse', 'AKF': 'Adaptive Kalman (IAE)', 'SURVEY': 'One-time survey', 'INTERM': 'Oracle, 10% truth',
          'ORACLE': 'Oracle (true feedback)', 'N': 'Ours', 'U': 'Ours-U (plain)', 'G': 'Ours-G (geometry)'}
 
 def main(path, seeds=50):
@@ -113,7 +113,7 @@ def main(path, seeds=50):
           'H1 = whole run; H2, H3 = after the change.\n',
           '| Method | ' + ' | '.join(SCEN.values()) + ' |', '|---|---|---|---|']
     tex = ['\\begin{tabular}{lccc}\\toprule', 'Method & ' + ' & '.join(SCEN.values()) + ' \\\\ \\midrule']
-    for m in ['KF', 'SURVEY', 'INTERM', 'ORACLE', 'N', 'U', 'G']:
+    for m in ['KF', 'AKF', 'SURVEY', 'INTERM', 'ORACLE', 'N', 'U', 'G']:
         cells, tcells = [], []
         for sc in SCEN:
             mu, h = ci(cov(sc, m, PART[sc])); r = rad(sc, m, PART[sc]).mean()
@@ -126,7 +126,7 @@ def main(path, seeds=50):
     md.append(f'\nMean snapshot error: H1 {e1[0]:.1f} m / {e1[1]:.1f} m (halves); H2 {e2[0]:.1f} m before, {e2[1]:.1f} m after.')
     for sc in ['H1', 'H2']:
         o = cov(sc, 'N', PART[sc])
-        for m in ['KF', 'SURVEY']:
+        for m in ['KF', 'AKF', 'SURVEY']:
             b = cov(sc, m, PART[sc])
             p = stats.wilcoxon(o, b).pvalue if np.any(o != b) else 1.0
             md.append(f'- {SCEN[sc]}: ours {o.mean():.1f}% vs {NAMES[m]} {b.mean():.1f}% (paired Wilcoxon p = {p:.1e})')
