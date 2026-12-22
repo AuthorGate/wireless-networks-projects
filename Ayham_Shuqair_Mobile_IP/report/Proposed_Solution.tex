@@ -1,0 +1,47 @@
+\section{Implementation: Code Taken from GitHub and Modified}
+\label{sec:3}
+The GitHub topic \texttt{mobile-ip}~\cite{topic} lists two repositories; both were used and modified.
+
+\subsection{Mobility monitor (from \texttt{android-ip-rotator-adb})}
+The original tool~\cite{rotator} forces a new IP by toggling airplane mode over \myADB{}:
+\begin{lstlisting}
+# original: core/rotator.py
+adb(adb_path, "shell cmd connectivity airplane-mode enable")
+time.sleep(airplane_wait)
+adb(adb_path, "shell cmd connectivity airplane-mode disable")
+return ip_after != ip_before
+\end{lstlisting}
+We reversed its purpose. The new \texttt{core/mobility\_monitor.py} keeps \texttt{adb()} and \texttt{get\_public\_ip()} but changes nothing on the phone; it samples it every second and triggers registration on each IP change:
+\begin{lstlisting}
+# new: core/mobility_monitor.py
+snap = read_phone_state(adb_path)  # operator, RAT, Wi-Fi, IP
+evs = classify(prev, snap)         # e.g. OPERATOR_CHANGE
+if "IP_CHANGE" in evs:
+    on_new_care_of(snap["local_ip"])  # Mobile IP
+\end{lstlisting}
+The menu gains option~7 (``Mobility monitor'') and a replay mode for recorded traces.
+
+\subsection{Route simulation (from course Experiment~4)}
+Experiment~4~\cite{mcclab} is a single-operator handover applet (0.9\,GHz, 4\,dB shadowing, 5\,dB SNR threshold). We ported its model to Python and added a second operator, zones without Palestinian towers, a checkpoint, \myTTT{} and the IP layer:
+\begin{lstlisting}
+RESTRICTED = [(7, 13.5), (17, 26), (30, 35)]  # km
+if net == "IL" and ps[t] > RSS_MIN + 2 + hyst:
+    target = "PS"          # return to Palestinian
+if cfg["mip"]:
+    blocked_until = t + L2_SWITCH_S + MIP_REG_S
+else:
+    lose_session(t + L2_SWITCH_S)  # new IP = drop
+\end{lstlisting}
+
+\subsection{New Mobile IP core}
+\texttt{mip/home\_agent.py} checks and stores registrations and tunnels traffic:
+\begin{lstlisting}
+if not P.verify(self.key, req):           # HMAC
+    code = P.CODE_BAD_AUTH
+elif ident <= self.last_id.get(home, -1): # replay
+    code = P.CODE_BAD_ID
+else:  # observed source address: NAT-safe
+    self.bindings[home] = [addr, now + lifetime]
+self.tunnel.sendto(P.encapsulate(home, data), coa)
+\end{lstlisting}
+\texttt{mip/mobile\_node.py} opens a socket on each new \myCoA{} and retransmits the request every 250\,ms until an authenticated reply arrives. Unit tests confirm that tampered and wrong-key registrations are rejected and that the binding follows successive moves.

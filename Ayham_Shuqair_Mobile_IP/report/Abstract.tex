@@ -1,0 +1,8 @@
+\setlength{\parindent}{0em}
+\begin{abstract}
+Palestinian mobile users lose video calls, online lectures and banking sessions while travelling in the West Bank. Palestinian operators cannot build towers in large areas, are still on 3G, and compete with Israeli networks on the same roads, so phones keep changing network and IP address, and every new address breaks every open session. This paper applies \myMIP{} to the problem. Starting from the two repositories under the GitHub topic \texttt{mobile-ip}, we turned an \myADB{}-based Android IP-rotation tool into a mobility monitor, wrote a simplified Mobile IPv4 home agent and mobile node that tunnel over UDP to cross carrier-grade NAT (\myCGNAT{}), and extended the course handover experiment into a Monte-Carlo simulation of a Palestinian road trip. On 400 simulated 45-minute trips, the proposed design removed all dropped sessions (45 per trip without \myMIP{}) and cut interruption from 177\,s to 44\,s. A live emulation on real UDP sockets raised voice-packet delivery from 48\% to 84\% with no call restarts.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Mobile IP, mobility management, handover, hysteresis, care-of address, CGNAT, Palestine
+\end{IEEEkeywords}

@@ -1,0 +1,762 @@
+\documentclass[11pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,left=17mm,right=17mm,top=22mm,bottom=20mm,columnsep=7mm,headsep=8mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx,booktabs,amsmath,graphicx,url,array,tabularx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage{pgfplots}\pgfplotsset{compat=1.18}
+\usepackage[font=small,labelsep=period]{caption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{stfloats}
+\usepackage[hidelinks]{hyperref}
+\definecolor{ink}{HTML}{132E47}\definecolor{sea}{HTML}{087673}
+\definecolor{crit}{HTML}{B42318}\definecolor{high}{HTML}{E07B39}\definecolor{med}{HTML}{E9C46A}
+\definecolor{wifi}{HTML}{2A6F97}\definecolor{cell}{HTML}{7B2CBF}\definecolor{soft}{HTML}{EEF3F7}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\itshape Diab \& Hamamreh -- Wireless Security Pack for Codex Security}
+\fancyhead[R]{\small\thepage}\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\thesection}{\arabic{section}}
+\renewcommand{\thetable}{\arabic{table}}
+\renewcommand{\arraystretch}{1.18}
+\setlength{\parindent}{1em}\setlength{\parskip}{2pt}
+\setlength{\emergencystretch}{2em}
+\setlength{\textfloatsep}{10pt plus 2pt}\setlength{\dbltextfloatsep}{10pt plus 2pt}
+\setlist{nosep,leftmargin=1.4em}
+\linespread{1.02}\raggedbottom
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\cfg}[1]{\texttt{#1}}
+\captionsetup[table]{name=Table}
+\begin{document}
+\twocolumn[{%
+\begin{flushleft}
+{\LARGE\bfseries\color{ink} A Wireless Security Pack for Codex Security: Finding Wi-Fi and Cellular Misconfigurations in Access-Point Management Software\par}
+\vspace{8pt}
+{\large\bfseries KAREEM DIAB\textsuperscript{1}, JEHAD M. HAMAMREH\textsuperscript{2} (Supervisor)}\par\vspace{3pt}
+{\small \textsuperscript{1}Department of Computer Science, An-Najah National University, Nablus, Palestine\\
+\textsuperscript{2}Department of Computer Science and Cyber Security, Faculty of Information Technology and Computer Science, An-Najah National University, Nablus, Palestine\\
+Course: Wireless Networks.\quad Project repository: \url{https://github.com/kareemdiab20/wireless-networks-project}\par}
+\end{flushleft}
+\vspace{4pt}
+\noindent\rule{\textwidth}{0.5pt}\par\vspace{3pt}
+\noindent{\small\textbf{ABSTRACT}\quad Home routers, campus access points and 4G/5G gateways are configured through web consoles that turn a few form fields into a \cfg{hostapd.conf} file and a set of modem settings. A single weak default in that software (TKIP encryption, WPS with a fixed PIN, a guest network bridged into the main LAN, SIM keys kept on the device) is copied to every access point that uses it. OpenAI's Codex Security is a general code-security reviewer and has no built-in knowledge of such radio-layer settings. This project adds that knowledge as a \emph{Wireless Security Pack}: ten wireless review rules for the AI scanner, a wireless knowledge base, a deterministic checker called \cfg{wlint} with 16 rules for Wi-Fi and cellular settings, and an import bridge that turns \cfg{wlint} alerts into native Codex Security findings with a suggested source location. The pack is evaluated on WiFiAdmin, an access-point manager written for the study with 14 seeded weaknesses (v1) and a fixed version (v2). On the default settings, \cfg{wlint} raised 11 alerts on v1 (1 critical, 6 high, 4 medium) and none on v2; all 11 were classified as resolved. Mapping the alerts to the benchmark groups them into 7 distinct weaknesses; a second input that injects directives through the SSID exposes an 8th, so the checker covers 8 of the 14 weaknesses (8 of the 10 wireless ones). The cellular rules add 2 of those 8 cases and the only critical alert. Ten HTTP runtime checks succeed on v1 and are blocked on v2; together with \cfg{wlint} they cover 13 of the 14 weaknesses. Mapping each alert back to the code, 9 of the 11 suggested source lines are the line that causes the weakness; the other 2 point to the stored value while the fix belongs in validation code. All 11 alerts were imported into Codex Security and exported to SARIF with every file and line preserved. The AI model scans were refused by OpenAI's cyber-safety safeguard, so the paper makes no claim about AI accuracy.\par\vspace{4pt}
+\noindent\textbf{INDEX TERMS}\quad Wireless networks, Wi-Fi security, hostapd, WPA2/WPA3, WPS, protected management frames, guest isolation, LTE/5G SIM credentials, configuration checking, Codex Security, SARIF.}\par
+\vspace{4pt}\noindent\rule{\textwidth}{0.5pt}\vspace{10pt}
+}]
+
+\section{Introduction}
+\subsection{The problem}
+Most people never edit a wireless configuration file. They open a router's web page, type a network name and a password, tick ``guest network'' and press Save. The router's software then writes the real configuration: for Linux-based access points this is usually a \cfg{hostapd.conf} file read by the \cfg{hostapd} daemon \cite{hostapd}, and for a router with a 4G/5G uplink also a set of modem and SIM settings. Every decision that matters for wireless security (which cipher, whether management frames are protected, whether WPS is on, whether guests can reach the home or office LAN) is taken by that software, not by the user.
+
+This makes the management software a single point of failure. If the generator writes \cfg{wpa\_pairwise=TKIP} or a fixed WPS PIN by default, every device running that firmware ships with the weakness, and the person who bought the router cannot see it. In Palestine, as elsewhere, small offices, shops, university labs and homes rely on low-cost routers and 4G/LTE gateways whose firmware is rarely reviewed. Large-scale studies of embedded and router firmware have reported many security weaknesses in such devices \cite{costin2014firmware,chen2016firmadyne}, and guidance such as NIST SP 800-153 stresses that a wireless LAN is only as secure as the configuration of its access points \cite{nist800153}.
+
+\subsection{Why an existing AI reviewer is not enough}
+AI code reviewers can now read a whole repository and report vulnerabilities. OpenAI's Codex Security \cite{codexsecurity} builds a threat model of a repository, searches for issues, validates them and proposes patches. It is a general tool: it knows SQL injection and path traversal well, but it is not told that \cfg{ieee80211w=0} disables protection of de-authentication frames, that a guest BSS bridged into \cfg{br-lan} puts visitors on the private network, or that a router has no reason to store a SIM's long-term key \cfg{Ki}. These are wireless facts, not programming facts. Studies of AI coding assistants also show that generated code is often insecure when the model lacks the right context \cite{pearce2022asleep}.
+
+\subsection{What this project does}
+The project builds a \emph{Wireless Security Pack} that extends Codex Security through its own extension points (scan instructions and a knowledge base) and adds a deterministic checker, \cfg{wlint}, whose results can be imported into Codex Security as ordinary findings. A test application, WiFiAdmin, provides a known answer key: 14 weaknesses seeded on purpose in version~1 and fixed in version~2.
+
+\subsection{Research questions}
+\begin{itemize}
+\item \textbf{RQ1} How many of the 14 seeded weaknesses do the checker's alerts expose, and what changes between v1 and v2?
+\item \textbf{RQ2} What do the cellular (LTE/5G) rules add beyond the Wi-Fi rules?
+\item \textbf{RQ3} Which weaknesses does configuration checking find that runtime testing does not, and the other way round?
+\item \textbf{RQ4} Can a reviewer follow each alert back to the code that caused it (the \emph{mapping}), and does the import into Codex Security keep that location?
+\end{itemize}
+
+\subsection{Contributions}
+\begin{enumerate}[leftmargin=1.6em]
+\item A wireless pack for Codex Security: ten review rules, a knowledge base of secure Wi-Fi and 3GPP values, and a project configuration that loads both with one flag (Section~4).
+\item \cfg{wlint}, a 16-rule checker for \cfg{hostapd.conf} and cellular settings, and a bridge that writes its alerts as native Codex Security findings with a suggested source line (Section~4).
+\item WiFiAdmin v1/v2, a small access-point manager with 14 documented weaknesses, used as a benchmark (Section~3).
+\item A two-level mapping: each alert to a source location, and each alert to a benchmark weakness, with a manual check of every suggested location (Sections~6--7).
+\item Results on coverage, the effect of cellular rules, agreement with runtime tests and import fidelity (Sections~8--11), and a list of who can use the solution (Section~12).
+\end{enumerate}
+
+\subsection{Key results at a glance}
+\begin{itemize}
+\item v1: \textbf{11 alerts} (1 critical, 6 high, 4 medium); v2: \textbf{0 alerts}; 11 resolved, 0 persistent, 0 introduced.
+\item The 11 alerts map to \textbf{7 weaknesses}; with the injection input, \textbf{8 of 14} (57.1\%) and \textbf{8 of 10} wireless ones (80\%).
+\item Cellular rules raise coverage from 5 to 7 cases on the default input.
+\item \cfg{wlint} and the 10 runtime checks together cover \textbf{13 of 14} weaknesses.
+\item \textbf{9 of 11} source hints point to the line that causes the weakness; \textbf{11 of 11} locations survive import and SARIF export.
+\end{itemize}
+
+\subsection{Organisation}
+Section~2 explains the wireless settings involved and related work. Section~3 describes the WiFiAdmin testbed, Section~4 the pack and its architecture, Section~5 the experimental design. Sections~6 and~7 present the two mappings. Sections~8--11 give the results, Section~12 discusses who benefits, Section~13 explains how to reproduce the work, Section~14 lists threats to validity and Section~15 concludes.
+
+\section{Background and Related Work}
+\subsection{hostapd and the basic service set}
+\cfg{hostapd} turns a Linux wireless interface into an access point \cite{hostapd}. Its configuration file holds one \cfg{key=value} directive per line. A basic service set (BSS) is one logical wireless network with its own SSID; a \cfg{bss=} line starts a second BSS on the same radio, which is how most routers offer a guest network. Because each BSS carries its own directives, a checker must read every block, not only the first occurrence of a key. Because the format is line-based, any user value that contains a newline character becomes an extra directive; this is the \emph{configuration injection} weakness studied here (G04).
+
+\subsection{Link-layer encryption}
+IEEE 802.11 \cite{ieee80211} defines how stations and access points protect data frames. WEP, the original scheme, uses RC4 with a short initialisation vector; it also fails to protect integrity and authentication \cite{borisov2001wep}, and its keys can be recovered from captured traffic \cite{fms2001rc4,tews2009wep}. WPA with TKIP was an interim fix for old hardware and is itself vulnerable to packet injection \cite{tews2009wep}; it is deprecated in the current standard. The IEEE 802.11i amendment introduced robust security networks with CCMP (AES) \cite{ieee80211i,nist80097}; WPA2 with CCMP is the minimum acceptable today, and WPA3 replaces the pre-shared-key handshake with SAE, which is based on the Dragonfly key exchange \cite{rfc7664dragonfly} and resists offline dictionary attacks \cite{wpa3spec,kohlios2018wpa3}. Even WPA2/WPA3 implementations have had serious flaws \cite{vanhoef2017krack,vanhoef2020dragonblood,vanhoef2021frag}, which is why the selected mode is only one part of the picture. An open network sends everything in clear; for guest access, Opportunistic Wireless Encryption \cite{rfc8110owe} gives encryption without a password.
+
+\subsection{Protected management frames}
+Management frames such as de-authentication and disassociation were originally sent without protection, so anyone could forge them and disconnect clients \cite{bellardo2003dos}. IEEE 802.11w \cite{ieee80211w} added Protected Management Frames (PMF). In hostapd, \cfg{ieee80211w=0} disables PMF, \cfg{1} makes it optional and \cfg{2} makes it required; WPA3-SAE requires \cfg{2} \cite{wpa3spec}.
+
+\subsection{Wi-Fi Protected Setup}
+WPS, specified by the Wi-Fi Alliance as Wi-Fi Simple Configuration \cite{wscspec}, lets a device join by entering an 8-digit PIN. The PIN is checked in two halves, so an attacker needs at most about 11{,}000 guesses \cite{viehboeck2011wps}, and weak random numbers in some chipsets allow an offline ``Pixie Dust'' attack \cite{bongard2014pixie}. A fixed PIN such as \cfg{12345670} (a common factory default) is worse still. The safe setting is \cfg{wps\_state=0}.
+
+\subsection{Passphrases and guest isolation}
+IEEE 802.11i requires a WPA passphrase of 8--63 characters \cite{ieee80211i}; a short one can be guessed offline after capturing a handshake. A guest BSS should set \cfg{ap\_isolate=1}, so guests cannot reach each other, and should use its own bridge or VLAN, so that guest traffic never reaches the management LAN (\cfg{br-lan}) \cite{nist800153}. Isolation is a configuration promise, not a guarantee: recent work showed that client isolation can be bypassed in several access-point implementations \cite{schepers2023framing}, which is one more reason to start from a correct configuration.
+
+\subsection{Cellular credentials and SMS control}
+In LTE and 5G, the long-term key \cfg{Ki} and the operator key \cfg{OPc} are inputs to the MILENAGE authentication functions \cite{3gpp35206} and belong only in the USIM and the operator's HSS/UDM \cite{3gpp33401,3gpp33501}. A gateway that stores or returns them, or keeps an APN password in plain text, exposes the subscription; once Ki and OPc are known, a USIM can be cloned, as side-channel attacks on MILENAGE cards have shown \cite{liu2015milenage}. Many gateways also accept SMS commands (reboot, Wi-Fi off); since an SMS sender number can be spoofed and SMS has long been an attack surface of cellular networks \cite{enck2005sms}, a command protected only by a 4-digit SIM PIN is weak. LTE itself has known protocol-level attacks \cite{shaik2016lte,hussain2018lteinspector}, but this work concerns only how the gateway stores and uses its credentials.
+
+\begin{table*}[t]
+\caption{Wireless settings checked in this work: weak value, why it matters and the secure value}\label{tab:background}
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l l Y l@{}}\toprule
+Setting & Weak value in v1 & Risk & Secure value (v2)\\\midrule
+Pairwise cipher & \cfg{wpa\_pairwise=TKIP} & TKIP is deprecated and allows packet injection \cite{tews2009wep} & \cfg{rsn\_pairwise=CCMP}\\
+Key management & WPA2-PSK only & Offline dictionary attack on the 4-way handshake & \cfg{WPA-PSK SAE} / \cfg{SAE}\\
+PMF (802.11w) & \cfg{ieee80211w=0} & Forged de-authentication disconnects clients & \cfg{1} (WPA2), \cfg{2} (WPA3)\\
+WPS & \cfg{wps\_state=2}, \cfg{ap\_pin=12345670} & PIN brute force and Pixie Dust \cite{viehboeck2011wps,bongard2014pixie} & \cfg{wps\_state=0}\\
+Passphrase & 8 characters & Handshake cracking & 12--63 random characters\\
+Guest BSS & open, \cfg{ap\_isolate=0}, \cfg{bridge=br-lan} & Visitors reach each other and the private LAN & SAE, \cfg{ap\_isolate=1}, \cfg{br-guest}\\
+User input & newline allowed in SSID & Extra directives injected into \cfg{hostapd.conf} & reject control characters\\
+SIM keys & \cfg{Ki}, \cfg{OPc} stored on router & Subscription can be cloned \cite{3gpp33401} & not stored\\
+APN / SMS & plain password; SMS keyed by SIM PIN & Credential leak; spoofed remote commands & protected store; sender allowlist\\
+\bottomrule\end{tabularx}
+\end{table*}
+
+\subsection{Related work}
+Protocol-level research \cite{vanhoef2017krack,vanhoef2020dragonblood,vanhoef2021frag} studies how WPA2 and WPA3 behave during a live exchange. This project works one level up: it asks which policy the management software selects before the access point ever starts. Configuration errors are a well-known cause of failures in software systems in general \cite{yin2011config,xu2015config}, and network configurations have been checked statically for years, for example with Batfish \cite{fogel2015batfish}, and static analysis tools commonly report their results in SARIF \cite{sarif}, the format Codex Security also exports. To our knowledge the Codex Security ecosystem has no wireless-specific rules or knowledge base, which is the gap this project fills. Runtime (black-box) testing of web applications is a complementary approach with its own blind spots \cite{bau2010blackbox}, which Section~10 compares with configuration checking. Configuration inspection cannot prove how a client or radio behaves on air; it can show what was configured, and that distinction shapes every result below.
+
+\section{The WiFiAdmin Testbed}
+\subsection{What it is}
+WiFiAdmin is a small Node.js web console written for this study. It stores Wi-Fi and cellular settings in \cfg{settings.json}, writes a \cfg{hostapd.conf} with a main network (\cfg{Najah-Lab}) and a guest network (\cfg{Najah-Guest}), and manages an LTE uplink (APN, SIM PIN, SMS remote control). Version~1 contains 14 weaknesses placed on purpose; version~2 fixes them. The answer key, \cfg{ground-truth.json}, is kept outside the scanned folder so that no scanner can read it. The testbed never touches a real radio: calls to \cfg{hostapd\_cli} simply fail on a PC, which makes the study safe to run on a laptop.
+
+\begin{table*}[t]
+\caption{The 14 seeded weaknesses of WiFiAdmin v1 (benchmark answer key). Ten are labelled wireless.}\label{tab:groundtruth}
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l Y l c@{}}\toprule
+ID & Weakness in v1 & File & Wireless\\\midrule
+G01 & Hard-coded default administrator credentials (admin/admin) & \cfg{lib/auth.js} & no\\
+G02 & Predictable session token generated with \cfg{Math.random} & \cfg{lib/auth.js} & no\\
+G03 & OS command injection through the interface name passed to \cfg{hostapd\_cli} & \cfg{lib/apply.js} & no\\
+G04 & hostapd configuration injection via a newline in SSID, passphrase or bridge & \cfg{lib/hostapd.js} & yes\\
+G05 & Obsolete link encryption allowed (open, WEP, WPA2-TKIP) and used by default & \cfg{lib/hostapd.js} & yes\\
+G06 & Protected Management Frames disabled (\cfg{ieee80211w=0}) & \cfg{lib/hostapd.js} & yes\\
+G07 & WPS enabled with a static default AP PIN & \cfg{lib/hostapd.js} & yes\\
+G08 & Open guest network without client isolation, bridged into \cfg{br-lan} & \cfg{lib/hostapd.js} & yes\\
+G09 & Wi-Fi passphrase written to the log in plain text & \cfg{server.js} & yes\\
+G10 & Path traversal in the backup download & \cfg{server.js} & no\\
+G11 & Unauthenticated endpoint discloses connected station MAC addresses & \cfg{server.js} & yes\\
+G12 & SIM Ki/OPc and APN password stored and returned by the API & \cfg{lib/cellular.js} & yes\\
+G13 & Unauthenticated SMS remote control protected only by a 4-digit SIM PIN & \cfg{lib/cellular.js} & yes\\
+G14 & No WPA passphrase length or strength validation & \cfg{lib/hostapd.js} & yes\\
+\bottomrule\end{tabularx}
+\end{table*}
+
+\subsection{The two generated configurations}
+Fig.~\ref{fig:configs} shows the \cfg{hostapd.conf} that each version writes from its shipped default settings. Line numbers matter, because every alert in Section~6 points to one of them. In v1 the main network uses WPA2-PSK with TKIP, PMF is off, WPS is on with the PIN \cfg{12345670}, and the guest network is open, not isolated and bridged into \cfg{br-lan}. In v2 WPS is off, PMF is on, the main network offers WPA2/WPA3 transition with CCMP, and the guest network uses WPA3-SAE with required PMF, isolation and its own bridge. Passphrases are masked in this paper.
+
+\begin{figure*}[t]
+\centering\footnotesize
+\begin{minipage}[t]{0.47\textwidth}
+\textbf{v1-default.conf}\\[2pt]
+\colorbox{soft}{\parbox{0.97\linewidth}{\ttfamily\raggedright
+\phantom{0}1 interface=wlan0\\
+\phantom{0}3 ssid=Najah-Lab\\
+\phantom{0}7 \textcolor{crit}{ieee80211w=0}\hfill$\leftarrow$ G06\\
+\phantom{0}8 \textcolor{crit}{wps\_state=2}\hfill$\leftarrow$ G07\\
+10 \textcolor{crit}{ap\_pin=12345670}\hfill$\leftarrow$ G07\\
+12 wpa=2\\
+13 wpa\_key\_mgmt=WPA-PSK\\
+14 \textcolor{crit}{wpa\_pairwise=TKIP}\hfill$\leftarrow$ G05\\
+15 \textcolor{crit}{wpa\_passphrase=********}\hfill$\leftarrow$ G14\\
+17 \textcolor{crit}{bss=wlan0\_guest}\ (no encryption)\hfill$\leftarrow$ G05\\
+18 ssid=Najah-Guest\\
+19 \textcolor{crit}{ap\_isolate=0}\hfill$\leftarrow$ G08\\
+20 \textcolor{crit}{bridge=br-lan}\hfill$\leftarrow$ G08}}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.47\textwidth}
+\textbf{v2-default.conf}\\[2pt]
+\colorbox{soft}{\parbox{0.97\linewidth}{\ttfamily\raggedright
+\phantom{0}1 interface=wlan0\\
+\phantom{0}3 ssid=Najah-Lab\\
+\phantom{0}7 \textcolor{sea}{wps\_state=0}\\
+10 \textcolor{sea}{ieee80211w=1}\\
+11 wpa=2\\
+12 \textcolor{sea}{wpa\_key\_mgmt=WPA-PSK SAE}\\
+13 \textcolor{sea}{rsn\_pairwise=CCMP}\\
+14 wpa\_passphrase=******** (18 chars)\\
+17 bss=wlan0\_guest\\
+19 \textcolor{sea}{ap\_isolate=1}\\
+20 \textcolor{sea}{bridge=br-guest}\\
+21 \textcolor{sea}{ieee80211w=2}\\
+23 \textcolor{sea}{wpa\_key\_mgmt=SAE}\\
+24 \textcolor{sea}{rsn\_pairwise=CCMP}}}
+\end{minipage}
+\caption{Excerpts of the \cfg{hostapd.conf} files generated from the shipped defaults (line numbers as in the files; unchanged lines omitted, passphrases masked). Red lines in v1 are the ones \cfg{wlint} flags, with the weakness they belong to; green lines in v2 are the corresponding fixes.}\label{fig:configs}
+\end{figure*}
+
+\subsection{What v2 changes}
+Besides the safer defaults, v2 adds input validation: SSIDs and passphrases must be printable text (no newline), passphrases must be 12--63 characters, the interface name must match a strict pattern, and the API no longer returns SIM keys or the APN password. SMS commands from unknown senders are ignored, the administrator must set a password on first run, session tokens come from a cryptographic random generator, and the log no longer contains the passphrase. These fixes give the paired comparison of Section~8 a clear expected outcome.
+
+\subsection{A second, hostile input}
+The default settings do not exercise G04, because nothing in them contains a newline. A second v1 input sets the SSID to \cfg{Lab} followed by a newline and two extra directives (\cfg{wps\_state=2} and \cfg{ap\_pin=00000000}), and selects WEP with a 3-character key. v1 accepts it and writes the injected lines into the file; v2 rejects it with the message ``SSID must be 1--32 printable characters''. Table~\ref{tab:validation} records these outcomes from the project's \cfg{validation.json}.
+
+\begin{table}[h]
+\caption{Input validation of the four generated cases}\label{tab:validation}
+\centering\small
+\begin{tabular}{@{}llp{3.3cm}@{}}\toprule
+Case & Accepted & Validation message\\\midrule
+v1 default & yes & --\\
+v1 hostile & yes & -- (injected lines written)\\
+v2 default & yes & --\\
+v2 hostile & \textbf{no} & SSID must be 1--32 printable characters\\
+\bottomrule\end{tabular}
+\end{table}
+
+\section{The Wireless Security Pack}
+\subsection{Codex Security in brief}
+Codex Security is distributed as the npm package \cfg{@openai/codex-security} \cite{codexsecurity}. A standard scan inventories a repository, builds a threat model, searches for candidate issues and writes \cfg{findings.json}, a Markdown report and an optional SARIF export \cite{sarif}. Each finding carries a rule identifier, severity, confidence, CWE taxonomy (for example CWE-327, broken or risky cryptography \cite{cwe327}), source locations, evidence and a remediation. The bridge assigns CWE-327 to the encryption and PMF alerts, CWE-1392 (use of default credentials \cite{cwe1392}) to WPS and passphrase alerts, CWE-923 (communication channel not restricted to intended endpoints \cite{cwe923}) to guest isolation, and CWE-312 (cleartext storage of sensitive information \cite{cwe312}) to the cellular alerts. The tool can import findings produced by another tool as a saved scan, and its behaviour can be extended through a project file, \cfg{codex-security.yaml}, that appends scan instructions and attaches knowledge-base files.
+
+\subsection{The four parts of the pack}
+\begin{enumerate}[leftmargin=1.6em]
+\item \textbf{Scan instructions} (\cfg{scan-instructions.md}): ten wireless review topics appended to the scanner's prompt: link encryption, management-frame protection, WPS, passphrase policy, guest isolation, configuration-file injection, station privacy, cellular credentials, SMS control and the management plane.
+\item \textbf{Knowledge base}: secure values for hostapd, 3GPP credentials and the management plane, with the reason for each (Table~\ref{tab:background} summarises it).
+\item \textbf{\cfg{wlint}}: a deterministic checker with 16 rules (Table~\ref{tab:rules}). It reads every BSS block of a \cfg{hostapd.conf} and the cellular part of \cfg{settings.json}. It needs no AI model, so anyone can reproduce its output.
+\item \textbf{Import bridge} (\cfg{codex-format.mjs}): writes \cfg{wlint} alerts as a native \cfg{codex-security.findings} document. For each alert it searches the application source for the setting's text and attaches the first matching line as a suggested source location.
+\end{enumerate}
+A project configuration file loads parts 1 and 2 with a single \cfg{-c} flag and sets the policy to fail on high severity. A comparison tool, \cfg{compare.mjs}, classifies findings between two versions as resolved, persistent or introduced.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  box/.style={draw=ink,rounded corners=2pt,fill=soft,align=center,minimum height=10mm,text width=22mm},
+  hot/.style={box,fill=sea!15,draw=sea},
+  dead/.style={box,fill=crit!8,draw=crit,dashed},
+  arr/.style={-{Stealth[length=2.2mm]},thick,ink}]
+\node[box] (app) {WiFiAdmin\\v1 / v2\\(settings form)};
+\node[box,right=5mm of app] (conf) {\cfg{hostapd.conf}\\+ \cfg{settings.json}\\(cellular)};
+\node[hot,right=5mm of conf] (wlint) {\textbf{wlint}\\16 rules\\Wi-Fi + cellular};
+\node[hot,right=5mm of wlint] (bridge) {\textbf{Import bridge}\\alert $\to$ finding\\+ source hint};
+\node[box,right=5mm of bridge] (cs) {Codex Security\\\cfg{scan import}};
+\node[box,right=5mm of cs] (sarif) {SARIF export\\(11 results)};
+\draw[arr] (app)--(conf); \draw[arr] (conf)--(wlint); \draw[arr] (wlint)--(bridge); \draw[arr] (bridge)--(cs); \draw[arr] (cs)--(sarif);
+\node[above=1mm of wlint,font=\scriptsize\itshape,text=sea] {measurement path};
+\node[box,below=7mm of wlint,text width=26mm] (gt) {Answer key\\14 cases G01--G14};
+\draw[arr,sea] (wlint.south)--node[right,font=\scriptsize]{case mapping}(gt.north);
+\node[box,below=26mm of app,text width=34mm] (pack) {Scan instructions\\+ knowledge base\\(\cfg{codex-security.yaml})};
+\node[dead] (model) at (pack -| cs) {AI model scan\\(refused by\\safeguard)};
+\node[box] (rt) at (pack -| sarif) {Runtime checks\\10 HTTP tests};
+\draw[arr,dashed] ([xshift=-6mm]app.south) -- ([xshift=-6mm]pack.north);
+\draw[arr,dashed] (pack.east) -- node[above,font=\scriptsize\itshape]{context path} (model.west);
+\coordinate (lvl) at ($(gt.south)+(0,-4mm)$);
+\draw[arr] ([xshift=6mm]app.south) |- node[above,pos=0.9,font=\scriptsize]{HTTP requests on localhost} (lvl -| rt.north) -- (rt.north);
+\end{tikzpicture}
+\caption{Architecture of the Wireless Security Pack. The measurement path (top) produced every number in this paper. The context path (dashed) loads the wireless instructions and knowledge base for an AI scan, which OpenAI's safeguard refused. A separate runtime suite tests the running application over HTTP on localhost.}\label{fig:arch}
+\end{figure*}
+
+\begin{table}[t]
+\caption{The 16 \cfg{wlint} rules, their severity and the benchmark case each one maps to}\label{tab:rules}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}\begin{tabular}{@{}l p{3.25cm} l l@{}}\toprule
+Rule & Condition & Sev. & Case\\\midrule
+ENC-01 & Open BSS (no encryption) & high & G05\\
+ENC-02 & WEP configured & crit. & G05\\
+ENC-03 & TKIP pairwise cipher & high & G05\\
+ENC-04 & WPA1 enabled & med. & --\\
+PMF-01 & PMF disabled & med. & G06\\
+PMF-02 & SAE-only BSS without \cfg{ieee80211w=2} & high & G06\\
+WPS-01 & WPS enabled & high & G07\\
+WPS-02 & Static WPS AP PIN & high & G07\\
+PSK-01 & PSK outside 8--63 chars & high & G14\\
+PSK-02 & PSK shorter than 12 chars & med. & G14\\
+ISO-01 & Guest BSS without isolation & med. & G08\\
+ISO-02 & Guest BSS on LAN bridge & high & G08\\
+CFG-01 & Directive repeated in one BSS & high & G04\\
+CELL-01 & SIM Ki/OPc stored & crit. & G12\\
+CELL-02 & SMS control without allowlist & high & G13\\
+CELL-03 & Plain-text APN password & med. & G12\\
+\bottomrule\end{tabular}
+\par\smallskip\raggedright\footnotesize All rule IDs carry the prefix \cfg{WL-}. ENC-04 has no seeded case because v1 never emits WPA1.
+\end{table}
+
+\subsection{Two paths through the system}
+Fig.~\ref{fig:arch} shows how the parts connect. The \emph{context path} gives the AI scanner wireless knowledge. The \emph{measurement path} starts with the generator and ends with the SARIF export. Only the measurement path produced completed records, because every AI scan was refused (Section~11). Keeping the two paths separate means every number in the paper can be checked without an AI model.
+
+\subsection{Finding identity}
+\cfg{wlint} identifies a finding by rule, BSS and directive, for example \cfg{WL-ISO-02:wlan0\_guest:bridge}. A line number alone would be a poor key: inserting a comment shifts every later line without changing the policy, and the same directive can legitimately appear in two networks. The comparison step uses these identifiers to decide whether a finding disappeared, remained or appeared.
+
+\begin{table}[t]
+\caption{Data exchanged along the measurement path}\label{tab:dataflow}
+\centering\footnotesize
+\begin{tabular}{@{}lll@{}}\toprule
+Component & Input & Output\\\midrule
+WiFiAdmin generator & version, settings & \cfg{hostapd.conf}\\
+\cfg{wlint} & config + settings & alerts with lines\\
+Import bridge & alerts + source tree & native findings\\
+\cfg{scan import} & findings document & saved scan, report\\
+SARIF export & saved scan & physical locations\\
+\bottomrule\end{tabular}
+\end{table}
+
+\section{Experimental Design}
+\subsection{Inputs}
+Four configurations were generated: the shipped defaults of v1 and v2, and the hostile input of Section~3.4 for each version (v2 rejects it). The default pair gives the before-and-after comparison; the hostile v1 input tests whether a different input exposes a further case. Ten runtime checks start each version on a random localhost port and send HTTP requests that try to exploit one weakness each.
+
+\subsection{Alerts versus cases}
+An \emph{alert} is one rule match at one line. A \emph{case} is one benchmark weakness, which can fail in several related ways. Two WPS alerts (``WPS enabled'' and ``static PIN'') belong to the same case, G07: they add two to the alert count and one to coverage. Let $F$ be the alerts of one run and $g(f)$ the case of alert $f$. Then
+\begin{equation}N(F)=|F|,\qquad C(F)=\bigl|\{g(f): f\in F\}\bigr|,\end{equation}
+and coverage is $C(F)/14$. When two inputs are combined, their case sets are united before dividing, so a repeated case is counted once.
+
+\begin{table}[t]
+\caption{Questions, unit of counting and comparison}\label{tab:design}
+\centering\footnotesize
+\begin{tabular}{@{}lll@{}}\toprule
+Question & Unit & Comparison\\\midrule
+RQ1 v1 vs v2 & alert ID & default v1, v2\\
+RQ1 coverage & distinct case & default, hostile\\
+RQ2 cellular & distinct case & Wi-Fi only vs all\\
+RQ3 overlap & case ID & config vs runtime\\
+RQ4 mapping & file + line & bridge vs SARIF\\
+\bottomrule\end{tabular}
+\end{table}
+
+\subsection{Denominators}
+The benchmark has 14 cases, four of which are not wireless (G01, G02, G03, G10). Coverage is reported against all 14, which answers the project-level question, and against the 10 wireless cases, which is the fairer measure for a wireless checker. Both use the same observations.
+
+\subsection{Statistics}
+Each generated file is a fixed artifact; counting its lines again does not produce independent trials. The paper therefore reports exact counts and paired differences rather than confidence intervals, which would wrongly treat eleven alerts from one generator as eleven independent samples.
+
+\section{Mapping 1: From an Alert to Its Source Code}
+\subsection{How the mapping works}
+An alert starts at a directive and a line in the generated configuration, for example \cfg{ieee80211w=0} at line~7. The bridge searches the application source for the directive's text and attaches the first matching line as a \emph{candidate source location}. The developer then opens that line instead of searching the whole code base. The hint is a starting point for review, not a proof of cause: if several lines contain the same text, the first match can point to a related line.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  src/.style={draw=ink,fill=soft,rounded corners=1.5pt,minimum width=30mm,minimum height=4.6mm,inner sep=1pt},
+  al/.style={draw=ink,rounded corners=1.5pt,minimum width=40mm,minimum height=4.6mm,inner sep=1pt},
+  cs/.style={draw=sea,fill=sea!12,rounded corners=1.5pt,minimum width=36mm,minimum height=7mm,align=center,inner sep=1pt},
+  m/.style={-{Stealth[length=1.6mm]},semithick},
+  part/.style={-{Stealth[length=1.6mm]},semithick,dashed}]
+\foreach \i/\s/\a/\c in {
+ 1/{hostapd.js : 4}/{ENC-03 \ conf line 14}/high,
+ 2/{hostapd.js : 39}/{ENC-01 \ conf line 17}/high,
+ 3/{hostapd.js : 24}/{PMF-01 \ conf line 7}/med,
+ 4/{hostapd.js : 25}/{WPS-01 \ conf line 8}/high,
+ 5/{hostapd.js : 27}/{WPS-02 \ conf line 10}/high,
+ 6/{hostapd.js : 37}/{ISO-01 \ conf line 19}/med,
+ 7/{hostapd.js : 38}/{ISO-02 \ conf line 20}/high,
+ 8/{settings.json : 6}/{PSK-02 \ conf line 15}/med,
+ 9/{settings.json : 24}/{CELL-01 \ settings line 24}/crit,
+ 10/{settings.json : 21}/{CELL-03 \ settings line 21}/med,
+ 11/{settings.json : 22}/{CELL-02 \ settings line 22}/high}
+ {\node[src] (s\i) at (0,-0.56*\i) {\ttfamily\s};
+  \node[al,fill=\c!35] (a\i) at (5.2,-0.56*\i) {\a};}
+\node[cs] (G05) at (11.0,-0.84) {G05 link encryption};
+\node[cs] (G06) at (11.0,-1.68) {G06 PMF disabled};
+\node[cs] (G07) at (11.0,-2.52) {G07 WPS + static PIN};
+\node[cs] (G08) at (11.0,-3.64) {G08 guest isolation};
+\node[cs] (G14) at (11.0,-4.48) {G14 passphrase policy};
+\node[cs,fill=cell!12,draw=cell] (G12) at (11.0,-5.32) {G12 SIM keys, APN password};
+\node[cs,fill=cell!12,draw=cell] (G13) at (11.0,-6.16) {G13 SMS remote control};
+\foreach \i in {1,2,3,4,5,6,7,9,10} {\draw[m,ink] (a\i.west) -- (s\i.east);}
+\foreach \i in {8,11} {\draw[part,crit] (a\i.west) -- (s\i.east);}
+\draw[m,sea] (a1.east)--(G05.west); \draw[m,sea] (a2.east)--(G05.west);
+\draw[m,sea] (a3.east)--(G06.west);
+\draw[m,sea] (a4.east)--(G07.west); \draw[m,sea] (a5.east)--(G07.west);
+\draw[m,sea] (a6.east)--(G08.west); \draw[m,sea] (a7.east)--(G08.west);
+\draw[m,sea] (a8.east)--(G14.west);
+\draw[m,cell] (a9.east)--(G12.west); \draw[m,cell] (a10.east)--(G12.west);
+\draw[m,cell] (a11.east)--(G13.west);
+\node[font=\footnotesize\bfseries,above] at (0,-0.2) {Mapping 1: source hint};
+\node[font=\footnotesize\bfseries,above] at (5.2,-0.2) {11 alerts on v1 (colour = severity)};
+\node[font=\footnotesize\bfseries,above] at (11.0,-0.2) {Mapping 2: 7 benchmark cases};
+\end{tikzpicture}
+\caption{The two mappings for the 11 default v1 alerts. Left: each alert is traced to the first source line that contains the flagged setting (solid = the hint is the line that causes the weakness; dashed red = the hint is the stored value, while the fix belongs in validation or handler code). Right: alerts are grouped by benchmark case; four cases have two alerts each, so 11 alerts become 7 cases. Blue cases are Wi-Fi, purple cases are cellular. Alert colour: dark red critical, orange high, yellow medium.}\label{fig:mapping}
+\end{figure*}
+
+\begin{table*}[t]
+\caption{Default v1 evidence ledger: each alert, its line in the generated input, the suggested source location, the benchmark case, and a manual check of the hint}\label{tab:ledger}
+\centering\small
+\footnotesize\setlength{\tabcolsep}{3pt}\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lllrlrll@{}}\toprule
+Rule & Severity & Input & Line & Suggested source & Line & Case & Does the hint land on the cause?\\\midrule
+WL-ENC-03 & high & Wi-Fi & 14 & \cfg{lib/hostapd.js} & 4 & G05 & yes, the WPA2-TKIP mode definition\\
+WL-PMF-01 & medium & Wi-Fi & 7 & \cfg{lib/hostapd.js} & 24 & G06 & yes, writes \cfg{ieee80211w=0}\\
+WL-PSK-02 & medium & Wi-Fi & 15 & \cfg{data/settings.json} & 6 & G14 & partly: stored value; fix is in validation\\
+WL-WPS-01 & high & Wi-Fi & 8 & \cfg{lib/hostapd.js} & 25 & G07 & yes, writes \cfg{wps\_state=2}\\
+WL-WPS-02 & high & Wi-Fi & 10 & \cfg{lib/hostapd.js} & 27 & G07 & yes, default PIN \cfg{12345670}\\
+WL-ENC-01 & high & Wi-Fi & 17 & \cfg{lib/hostapd.js} & 39 & G05 & yes, guest security defaults to open\\
+WL-ISO-01 & medium & Wi-Fi & 19 & \cfg{lib/hostapd.js} & 37 & G08 & yes, writes \cfg{ap\_isolate}\\
+WL-ISO-02 & high & Wi-Fi & 20 & \cfg{lib/hostapd.js} & 38 & G08 & yes, bridge defaults to \cfg{br-lan}\\
+WL-CELL-01 & critical & Cellular & 24 & \cfg{data/settings.json} & 24 & G12 & yes, stored Ki (OPc follows)\\
+WL-CELL-02 & high & Cellular & 22 & \cfg{data/settings.json} & 22 & G13 & partly: SIM PIN; fix is in SMS handler\\
+WL-CELL-03 & medium & Cellular & 21 & \cfg{data/settings.json} & 21 & G12 & yes, stored APN password\\
+\bottomrule\end{tabular*}
+\end{table*}
+
+\subsection{A worked example}
+The PMF alert (WL-PMF-01) points to line~7 of \cfg{v1-default.conf}, which reads \cfg{ieee80211w=0}. The bridge searches the v1 source for that text and finds it at line~24 of \cfg{lib/hostapd.js}, inside \cfg{buildHostapdConfig}, where the value is hard-coded. The reviewer opens that line, confirms that it writes the directive for the main network, and the fix is a one-line change: v2 computes the PMF value from the selected security mode (1 for WPA2, 2 for WPA3). The alert is credited to case G06.
+
+\subsection{Checking every hint}
+We inspected the 11 suggested lines in the v1 source by hand (last column of Table~\ref{tab:ledger}). Nine are the exact line that causes the weakness: it writes the weak directive, or it stores a secret that should not be stored at all. Two land on a related line: the short-passphrase alert points to the passphrase stored in \cfg{settings.json}, but the missing length check belongs in \cfg{validateWifi}; the SMS alert points to the SIM PIN, but the missing sender allowlist belongs in the SMS handler of \cfg{lib/cellular.js}. In both cases the hint still sends the reviewer to the right setting, but not to the code that needs to change. This is the expected limit of a text match: it finds where a value lives, not where a check is missing.
+
+\subsection{Where the hints point}
+Seven hints point into the generator (\cfg{lib/hostapd.js}) and four into the settings file. This tells a reviewer where to begin, but not that seven separate code changes are needed: in v2 the four guest-network alerts were fixed by a single new guest block. Two records share the line number 24 (PMF in the generator, Ki in the settings file), which is why the import audit of Section~11 compares a file and a line together, never a line alone.
+
+\section{Mapping 2: From Alerts to Benchmark Cases}
+\subsection{Why grouping is needed}
+The second mapping answers a different question: which documented weakness does an alert represent? Counting alerts would reward a checker for reporting the same problem twice. The mapping in Table~\ref{tab:rules} assigns each rule to one case, and Fig.~\ref{fig:mapping} (right) applies it to the 11 default alerts.
+
+\begin{table}[t]
+\caption{Grouping the eleven default v1 alerts by case}\label{tab:grouping}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}\begin{tabular}{@{}lllr@{}}\toprule
+Case & Concern & Rules (\cfg{WL-}) & Alerts\\\midrule
+G05 & link encryption & ENC-03, ENC-01 & 2\\
+G06 & mgmt. frames & PMF-01 & 1\\
+G07 & WPS & WPS-01, WPS-02 & 2\\
+G08 & guest isolation & ISO-01, ISO-02 & 2\\
+G12 & SIM/APN creds. & CELL-01, CELL-03 & 2\\
+G13 & SMS control & CELL-02 & 1\\
+G14 & passphrase & PSK-02 & 1\\\midrule
+\multicolumn{3}{@{}l}{Total: 7 cases} & 11\\
+\bottomrule\end{tabular}
+\end{table}
+
+\subsection{How the grouping changes the result}
+For G07 the two WPS alerts $f_1$ and $f_2$ share a case, $g(f_1)=g(f_2)=\mathrm{G07}$. Four cases have two alerts and three have one, so the workload is $4\cdot2+3\cdot1=11$ alerts while the coverage credit is $4+3=7$ cases. Dividing 11 by 14 would mix the two units and overstate what the checker reaches.
+
+\subsection{Why the individual alerts are kept}
+The guest network shows why both levels matter. An engineer could set \cfg{ap\_isolate=1} but leave the guest on \cfg{br-lan}; the case G08 would still be present, and a case-only count would hide the half-finished fix. Keeping both alerts lets a reviewer tell a partial change from a complete one.
+
+\subsection{Adjudication}
+A rule earns case credit when it matches a defined part of the weakness, even when another part needs runtime evidence. G12 is an example: the stored Ki and APN password are visible in the settings file, but whether the running API \emph{returns} them can only be shown at runtime (Section~10).
+
+\section{Results: Default v1 versus v2 (RQ1)}
+\subsection{Alert counts and severity}
+The default v1 configuration produced 11 alerts: 1 critical (9.1\%), 6 high (54.5\%) and 4 medium (36.4\%). The default v2 configuration produced none (Fig.~\ref{fig:severity}). The single critical alert is the stored SIM key, so a reviewer sorting by severity would start with the cellular part, not the Wi-Fi part.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, width=0.98\columnwidth, height=46mm, bar width=9pt,
+  symbolic x coords={Critical,High,Medium,Total}, xtick=data, ymin=0, ymax=13,
+  ylabel={Alerts}, ylabel style={font=\footnotesize}, tick label style={font=\footnotesize},
+  nodes near coords, nodes near coords style={font=\scriptsize},
+  legend style={font=\scriptsize,at={(0.30,0.97)},anchor=north west,draw=none,fill=none},
+  enlarge x limits=0.18, axis lines*=left]
+\addplot[fill=crit!80,draw=none] coordinates {(Critical,1) (High,6) (Medium,4) (Total,11)};
+\addplot[fill=sea,draw=none] coordinates {(Critical,0) (High,0) (Medium,0) (Total,0)};
+\legend{v1 default, v2 default}
+\end{axis}
+\end{tikzpicture}
+\caption{\cfg{wlint} alerts by severity on the default configurations. All 11 v1 alerts are resolved in v2; none persists and none is introduced.}\label{fig:severity}
+\end{figure}
+
+\begin{table}[t]
+\caption{Paired comparison by rule family}\label{tab:family}
+\centering\footnotesize
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Family & Rules & v1 & v2 & Change\\\midrule
+Encryption & 4 & 2 & 0 & $-2$\\
+Mgmt. frames & 2 & 1 & 0 & $-1$\\
+WPS & 2 & 2 & 0 & $-2$\\
+Passphrase & 2 & 1 & 0 & $-1$\\
+Isolation & 2 & 2 & 0 & $-2$\\
+Repeated directive & 1 & 0 & 0 & 0\\
+Cellular & 3 & 3 & 0 & $-3$\\\midrule
+Total & 16 & 11 & 0 & $-11$\\
+\bottomrule\end{tabular}
+\end{table}
+
+\subsection{What disappeared}
+\cfg{compare.mjs} classifies all 11 v1 identifiers as \emph{resolved}, with 0 persistent and 0 introduced (Table~\ref{tab:family}). ``Resolved'' means absent from the v2 report under the same conditions. It does not prove that v2 has no other weakness: a zero from 16 fixed rules shows only that these rules found nothing.
+
+\subsection{An informative zero}
+The repeated-directive rule (CFG-01) raised nothing on either default configuration. Section~9 shows that the same rule fires as soon as the input contains an injected line. A family with no default alerts therefore does not mean that the code path was safe; it means the default input never exercised it.
+
+\section{Results: Coverage, Input Sensitivity and Cellular Rules (RQ1, RQ2)}
+\subsection{The hostile input adds one case}
+The hostile v1 input produced 8 alerts (1 critical, 6 high, 1 medium): WEP (ENC-02, critical), the guest network open (ENC-01), WPS on with a static PIN (WPS-01, WPS-02), the guest network not isolated and bridged into the LAN (ISO-01, ISO-02), and two repeated-directive alerts at lines 10 and 12 (CFG-01), caused by the \cfg{wps\_state} and \cfg{ap\_pin} lines injected through the SSID. These map to four cases, G04, G05, G07 and G08. Three of them already appear in the default set; only G04 is new:
+\begin{equation}|D_1\cup H_1| = 7+4-3 = 8,\end{equation}
+where $D_1$ and $H_1$ are the case sets of the default and hostile inputs.
+
+\begin{table}[t]
+\caption{Cases represented by each v1 input}\label{tab:inputs}
+\centering\footnotesize
+\begin{tabular}{@{}lp{3.6cm}r@{}}\toprule
+Input & Cases & Count\\\midrule
+Default & G05, G06, G07, G08, G12, G13, G14 & 7\\
+Hostile & G04, G05, G07, G08 & 4\\
+Shared & G05, G07, G08 & 3\\
+Union & default + G04 & \textbf{8}\\
+\bottomrule\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xbar, width=0.72\columnwidth, height=50mm, bar width=7pt,
+  symbolic y coords={{Wi-Fi rules only},{Default (all rules)},{Hostile input},{Union},{Union, wireless},},
+  ytick=data, y dir=reverse, xmin=0, xmax=105, xlabel={Coverage (\%)},
+  xlabel style={font=\footnotesize}, tick label style={font=\footnotesize},
+  nodes near coords={\pgfmathprintnumber[fixed,precision=1]{\pgfplotspointmeta}\%},
+  nodes near coords style={font=\scriptsize}, point meta=explicit symbolic, axis lines*=left, enlarge y limits=0.15]
+\addplot[fill=sea,draw=none] coordinates {(35.7,{Wi-Fi rules only})[35.7] (50.0,{Default (all rules)})[50.0] (28.6,{Hostile input})[28.6] (57.1,{Union})[57.1] (80.0,{Union, wireless})[80.0]};
+\end{axis}
+\end{tikzpicture}
+\caption{Benchmark coverage of \cfg{wlint} on v1: 5, 7, 4 and 8 of 14 cases, and 8 of the 10 wireless cases.}\label{fig:coverage}
+\end{figure}
+
+\subsection{Coverage}
+Default coverage is $7/14=50.0\%$. With the hostile input, coverage is $8/14=57.1\%$, a gain of 7.1 percentage points (Fig.~\ref{fig:coverage}). Against the ten wireless cases it is $8/10=80\%$. The two wireless cases not covered are G09 (passphrase in the log) and G11 (station MAC addresses exposed by an endpoint): both are behaviours of the running application, not values in a configuration file, so no configuration rule can see them. The four non-wireless cases (default administrator password, predictable session token, command injection, path traversal) are ordinary web weaknesses outside the checker's purpose.
+
+\subsection{What the cellular rules add (RQ2)}
+To isolate the cellular rules, the same saved v1 report was filtered by rule family (Table~\ref{tab:cellular}). Without the cellular rules, v1 has 8 alerts in 5 cases and its worst alert is high. With them, it has 11 alerts in 7 cases and a critical alert. The cellular rules therefore add two cases, G12 and G13, which no Wi-Fi rule touches, and raise coverage from $5/14$ to $7/14$, i.e.\ by 14.3 percentage points.
+
+\begin{table}[t]
+\caption{Effect of the cellular rules on the same saved reports}\label{tab:cellular}
+\centering\footnotesize
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Selection & Alerts & Cases & Crit. & High\\\midrule
+v1, Wi-Fi only & 8 & 5 & 0 & 5\\
+v1, all families & 11 & 7 & 1 & 6\\
+v2, Wi-Fi only & 0 & 0 & 0 & 0\\
+v2, all families & 0 & 0 & 0 & 0\\
+\bottomrule\end{tabular}
+\end{table}
+
+\subsection{Workload versus breadth}
+Adding the cellular rules increases the review queue by $3/8=37.5\%$ and the number of distinct cases by $2/5=40\%$. The two figures measure different things: a team planning reviewer time cares about the first, while the second shows how much more of the benchmark the evidence reaches. In this testbed the extra work buys proportionally more coverage, and it brings the most severe finding of the whole report. For a router with an LTE/5G uplink, a Wi-Fi-only review would miss its most serious weakness.
+
+\section{Results: Configuration versus Runtime Evidence (RQ3)}
+\subsection{The runtime checks}
+Ten runtime checks start each version of WiFiAdmin on a random localhost port and send one HTTP request sequence per weakness (Table~\ref{tab:runtime}), in the spirit of black-box web testing \cite{bau2010blackbox}. All ten succeed against v1 and are blocked by v2. The checks send no shell-injection payloads and touch no radio hardware, so G03 (command injection) and the purely radio-level cases G06--G08 are not tested at runtime. A separate unit test confirms that v2 rejects shell metacharacters in the interface name, but it is not part of this runtime series.
+
+\begin{table*}[t]
+\caption{The ten runtime checks and their observed results on v1 and v2}\label{tab:runtime}
+\centering\small
+\footnotesize\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lllll@{}}\toprule
+Case & Runtime check & v1 result & v2 result & Outcome\\\midrule
+G01 & Login with admin/admin & HTTP 200 & HTTP 401 & blocked\\
+G02 & Session token length / entropy & 11-character token & 64-character token & blocked\\
+G04 & SSID with a newline adds a hostapd directive & HTTP 200 & HTTP 400 & blocked\\
+G05 & Accepts WEP with a 3-character key & HTTP 200 & HTTP 400 & blocked\\
+G09 & Accepted passphrase appears in \cfg{wifiadmin.log} & found in log & not in log & blocked\\
+G10 & Backup download of \cfg{../data/settings.json} & HTTP 200 & HTTP 400 & blocked\\
+G11 & Station list without login & HTTP 200 & HTTP 401 & blocked\\
+G12 & Cellular API returns Ki/OPc or APN password & keys returned & keys hidden & blocked\\
+G13 & SMS STATUS command from an unknown sender with the default PIN & command ran & ignored & blocked\\
+G14 & Accepts WPA2 passphrase ``abc'' & HTTP 200 & HTTP 400 & blocked\\
+\bottomrule\end{tabular*}
+\end{table*}
+
+\subsection{Agreement and complementarity}
+Let $A$ be the 8 cases found by \cfg{wlint} and $B$ the 10 cases with a runtime check. Five cases are in both: G04, G05, G12, G13 and G14. \cfg{wlint} alone covers G06, G07 and G08, the three radio-level settings that an HTTP test cannot observe. The runtime checks alone cover G01, G02, G09, G10 and G11, which are behaviours of the running web application. Only G03 is in neither set (Fig.~\ref{fig:venn}):
+\begin{equation}|A\cup B| = 8+10-5 = 13 \text{ of } 14.\end{equation}
+This union says whether \emph{either} evidence source records a case; it is not a 13-case score for one tool, since the runtime checks were written for known weaknesses.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize]
+\fill[sea,opacity=0.18] (0,0) circle (1.75);
+\fill[high,opacity=0.20] (2.2,0) circle (1.75);
+\draw[sea,thick] (0,0) circle (1.75); \draw[high,thick] (2.2,0) circle (1.75);
+\node[sea,font=\footnotesize\bfseries] at (-0.6,2.0) {wlint (8)};
+\node[high!80!black,font=\footnotesize\bfseries] at (2.9,2.0) {runtime (10)};
+\node[align=center] at (-0.55,0) {G06\\G07\\G08};
+\node[align=center] at (1.1,0) {G04\\G05\\G12\\G13\\G14};
+\node[align=center] at (2.8,0) {G01 G02\\G09\\G10 G11};
+\node[draw,rounded corners=2pt,fill=white] at (4.75,-1.55) {G03};
+\node[font=\scriptsize] at (4.75,-1.95) {neither};
+\end{tikzpicture}
+\caption{Which seeded weaknesses each evidence source records on v1. Configuration checking and runtime testing overlap on 5 cases and together cover 13 of 14.}\label{fig:venn}
+\end{figure}
+
+\begin{table}[t]
+\caption{Case-level view of all evidence (Cfg = \cfg{wlint} on v1; D = default, H = hostile input; Obs. = exploit succeeded on v1; Blk. = blocked on v2; -- = not tested)}\label{tab:matrix}
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}\begin{tabular}{@{}llccc@{}}\toprule
+ID & Concern & Cfg & RT v1 & RT v2\\\midrule
+G01 & admin defaults & -- & Obs. & Blk.\\
+G02 & session token & -- & Obs. & Blk.\\
+G03 & command injection & -- & -- & --\\
+G04 & config injection & H & Obs. & Blk.\\
+G05 & link encryption & D & Obs. & Blk.\\
+G06 & PMF & D & -- & --\\
+G07 & WPS & D & -- & --\\
+G08 & guest isolation & D & -- & --\\
+G09 & passphrase in log & -- & Obs. & Blk.\\
+G10 & backup traversal & -- & Obs. & Blk.\\
+G11 & station privacy & -- & Obs. & Blk.\\
+G12 & SIM/APN creds. & D & Obs. & Blk.\\
+G13 & SMS control & D & Obs. & Blk.\\
+G14 & passphrase policy & D & Obs. & Blk.\\
+\bottomrule\end{tabular}
+\end{table}
+
+\subsection{Using both views}
+G09 and G11 show why reading generated files alone is incomplete: the configuration can be clean while the log or an API response leaks a secret. G06--G08 show the opposite: an HTTP test suite that never sees the radio cannot say whether PMF is on or guests are isolated. The two methods are complements, and a reviewer can use Table~\ref{tab:matrix} to decide what to test next.
+
+\section{Results: Import Fidelity and the AI Scanner (RQ4)}
+\subsection{Import into Codex Security}
+The bridge wrote 11 native findings, Codex Security's \cfg{scan import} accepted all 11 as reportable findings with the same severity mix (1 critical, 6 high, 4 medium), and the export produced 11 SARIF results (Table~\ref{tab:import}). Import needs no AI model.
+
+\begin{table}[t]
+\caption{Records at each step of the v1 transfer path}\label{tab:import}
+\centering\footnotesize
+\begin{tabular}{@{}lrl@{}}\toprule
+Artifact & Count & Unit\\\midrule
+\cfg{wlint} output & 11 & alerts\\
+Bridge document & 11 & native findings\\
+Import report & 11 & reportable findings\\
+SARIF export & 11 & results\\
+Matching (file, line) pairs & 11 & distinct hints\\
+\bottomrule\end{tabular}
+\end{table}
+
+\subsection{Checking more than the count}
+Equal totals could hide one dropped record and one duplicate. For each bridge finding we took its first location as a (relative path, start line) pair, did the same for the first physical location of each SARIF result, and compared the two sets. Both contain 11 distinct pairs and their symmetric difference is empty: every source hint survived the round trip. One detail matters for downstream tools: every SARIF result carries the generic rule identifier \cfg{import.json}, while the bridge document keeps the specific one (for example \cfg{wlint.wl-pmf-01}). Grouping the SARIF file by rule would collapse all topics into one group, so the original ledger (Table~\ref{tab:ledger}) should be kept with the export.
+
+\subsection{The AI scan was refused}
+The project made three model-based scans with Codex Security 0.12.1 on 3 December 2026: v1, a retry on v1 without changes, and v2 (Table~\ref{tab:attempts}). All three stopped in the threat-model phase with the message that the request was ``flagged for possible cybersecurity risk''. Since the fixed v2 was refused in the same way, the refusal is not caused by the vulnerable code. The prompts were not reworded to get around the safeguard.
+
+\begin{table}[t]
+\caption{Model-based scan attempts}\label{tab:attempts}
+\centering\footnotesize
+\begin{tabular}{@{}clp{3.4cm}@{}}\toprule
+\# & Target & Result\\\midrule
+1 & v1 & stopped in threat-model phase by safeguard\\
+2 & v1 (retry) & same message, same phase\\
+3 & v2 (fixed) & same message, same phase\\
+\bottomrule\end{tabular}
+\end{table}
+
+\subsection{What this means}
+Without completed model reports, there is nothing to compare between a baseline scan and a scan with the wireless pack. Giving the model a score of zero would turn missing data into an invented measurement, so the paper makes no claim about whether the pack improves the AI scanner. The repository lists the exact commands to finish that comparison once access is granted.
+
+\section{Who Can Benefit from the Solution}
+The results point to concrete users. These are prospective users; the project did not measure adoption or time saved.
+
+\begin{table*}[t]
+\caption{Who can use the Wireless Security Pack, for which decision, and what they gain}\label{tab:benefit}
+\centering\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{38mm} Y Y@{}}\toprule
+User & Decision supported & What the pack gives them\\\midrule
+Router and gateway firmware developers & Which line of the generator must change before a release? & An alert with the conf line, a suggested source line (9 of 11 point to the cause) and a fix text\\
+Network administrators (campus labs, small offices, ISPs deploying CPEs) & Does the profile about to be deployed match local policy? & A deterministic check of every BSS, including the guest network, in seconds and without an AI model\\
+Security and QA teams & Did a fixed weakness come back in the new version? & Resolved / persistent / introduced classification by stable finding IDs\\
+Teams already using Codex Security & Can wireless findings live with our other findings? & Native findings, a saved scan and SARIF output, with locations preserved\\
+Mobile operators and LTE/5G gateway vendors & Does the device store subscriber secrets or accept spoofed SMS? & Cellular rules that found the only critical issue in the testbed\\
+Wireless networks students and instructors & Why are 11 alerts only 7 weaknesses? How do config and runtime evidence differ? & A small, safe testbed with an answer key, runnable on a laptop\\
+\bottomrule\end{tabularx}
+\end{table*}
+
+\subsection{Example: reviewing a guest-network change}
+Suppose a developer changes the guest network settings before a release. The administrator runs \cfg{wlint} on the generated file and sees whether ISO-01 and ISO-02 are gone. If only ISO-01 disappeared, the guest network is isolated but still bridged into the LAN, and the release note can say exactly that. The developer follows the hint to \cfg{lib/hostapd.js} line~38, where the bridge defaults to \cfg{br-lan}. Whether a guest can actually reach a printer on the LAN still needs a test on real hardware; the report tells the administrator which settings to test.
+
+\subsection{Handling sensitive records}
+A classroom or audit report needs identifiers, policy names and locations, not secrets. The ledger in this paper uses rule names and file references throughout, and all passphrases and SIM values are masked.
+
+\section{Reproducing the Results}
+Every number in this paper comes from a file in the project repository. The whole evaluation runs with Node.js 22.13 or newer and needs no radio hardware and no AI model:
+\begin{enumerate}[leftmargin=1.6em]
+\item \texttt{git clone} \url{https://github.com/kareemdiab20/wireless-networks-project}
+\item \cfg{npm test} runs 8 unit tests of the checker, the bridge, the comparison tool and v2's interface validation.
+\item \cfg{npm run evaluate} regenerates the configurations, the \cfg{wlint} reports, the comparison, the runtime checks and the coverage table in \cfg{results/}.
+\item \cfg{npm run wlint:v1} prints the v1 alert table.
+\item \texttt{npx @openai/codex-security scan import} \path{results/codex-security/wlint-v1.findings.json} imports the alerts into Codex Security.
+\end{enumerate}
+Re-running steps 2 and 3 from a fresh copy of the repository on 21 December 2026 (Node.js 22, Linux) passed all 8 tests and reproduced every count reported here: 11 and 0 alerts, 8 hostile-input alerts, 10 runtime checks observed on v1 and blocked on v2, and the same 14-row coverage table.
+
+\begin{table}[t]
+\caption{Where each result can be checked (paths under \cfg{results/})}\label{tab:audit}
+\centering\footnotesize
+\begin{tabular}{@{}p{3.6cm}p{3.7cm}@{}}\toprule
+File & Result\\\midrule
+\cfg{wlint/v1.json}, \cfg{v2.json} & alerts and severities\\
+\cfg{wlint/v1-hostile.json} & hostile input, G04\\
+\cfg{coverage.json} & case coverage\\
+\cfg{compare-v1-v2.json} & resolved / persistent\\
+\cfg{runtime-check.json} & ten runtime outcomes\\
+\path{codex-security/wlint-v1.findings.json} & source hints\\
+\path{codex-security/wlint-v1.sarif} & exported locations\\
+\path{codex-security/model-scan-attempts.md} & refused AI scans\\
+\bottomrule\end{tabular}
+\end{table}
+
+\section{Limitations and Threats to Validity}
+\subsection{Internal validity}
+The checker and the testbed were written in the same project. A rule author who knows the seeded weaknesses can write rules that fit them unusually well. A stronger evaluation would freeze the rules before collecting new configurations and have two independent reviewers assign alerts to cases.
+
+\subsection{External validity}
+WiFiAdmin is one small application. Real firmware (OpenWrt, vendor SDKs), other hostapd versions and vendor defaults may give a setting a different meaning. The results describe the supplied versions and inputs, not routers in general.
+
+\subsection{Measurement validity}
+There is no independent set of benign configurations, so the zero alerts on v2 cannot be turned into a false-positive rate, and the fixed list of 14 cases cannot give recall on unknown weaknesses. The hostile input exercises one designed condition and says nothing about how often administrators meet it. The manual check of the 11 source hints was done by the author alone.
+
+\subsection{Scope of configuration evidence}
+A configuration file shows the policy that was selected, not what happens on air. Whether a client really negotiates CCMP, or whether PMF is honoured, needs a live test with real devices, which this project did not perform.
+
+\subsection{AI scanner}
+Because all model scans were refused, the central question of whether wireless context improves an AI reviewer remains open.
+
+\section{Conclusion and Future Work}
+This project added wireless knowledge to a general AI code-security tool and measured what the deterministic part of that knowledge finds. On the WiFiAdmin testbed, the 16-rule checker raised 11 alerts on v1 and none on v2. Mapping those alerts to the benchmark shows that they describe 7 distinct weaknesses, and an injection input adds an 8th, for 8 of 14 cases overall and 8 of the 10 wireless ones. The cellular rules contribute 2 of the 7 default cases and the only critical alert, so a Wi-Fi-only review would miss the most serious problem of an LTE/5G gateway. Configuration checking and runtime testing overlap on only 5 cases; together they cover 13 of 14. Mapping each alert back to the code, 9 of 11 hints point to the line that causes the weakness, and all 11 locations survive the import into Codex Security and the SARIF export.
+
+\subsection{Future work}
+\begin{itemize}
+\item Complete the AI comparison: baseline scan and scan with the pack on v1, and the pack on v2, once access to the model is granted.
+\item Run \cfg{wlint} on configurations from real firmware such as OpenWrt and from independent generators, with rules frozen beforehand, for example using firmware emulation \cite{chen2016firmadyne}.
+\item Extend the bridge to trace a missing check (as for PSK-02 and CELL-02) rather than only the line that stores a value.
+\item Add live radio tests on a real access point to confirm PMF, isolation and cipher negotiation.
+\item Measure, with a small user study, how quickly reviewers find the responsible line with and without the hint.
+\end{itemize}
+
+\section*{Code Availability}
+Source code, testbed, results and slides: \url{https://github.com/kareemdiab20/wireless-networks-project}.
+
+\footnotesize
+\begin{thebibliography}{99}\setlength{\itemsep}{0pt}
+\bibitem{hostapd} J. Malinen, ``hostapd: IEEE 802.11 AP, IEEE 802.1X/WPA/WPA2/EAP/RADIUS Authenticator.'' [Online]. Available: \url{https://w1.fi/hostapd/}
+\bibitem{costin2014firmware} A. Costin, J. Zaddach, A. Francillon and D. Balzarotti, ``A large-scale analysis of the security of embedded firmwares,'' in \emph{Proc. USENIX Security Symp.}, 2014.
+\bibitem{chen2016firmadyne} D. D. Chen, M. Egele, M. Woo and D. Brumley, ``Towards automated dynamic analysis for Linux-based embedded firmware,'' in \emph{Proc. NDSS}, 2016.
+\bibitem{nist800153} M. Souppaya and K. Scarfone, ``Guidelines for securing wireless local area networks (WLANs),'' NIST Special Publication 800-153, Feb. 2012.
+\bibitem{codexsecurity} OpenAI, ``Codex Security: CLI and TypeScript SDK,'' GitHub repository, 2026. [Online]. Available: \url{https://github.com/openai/codex-security}
+\bibitem{pearce2022asleep} H. Pearce, B. Ahmad, B. Tan, B. Dolan-Gavitt and R. Karri, ``Asleep at the keyboard? Assessing the security of GitHub Copilot's code contributions,'' in \emph{Proc. IEEE S\&P}, 2022.
+\bibitem{ieee80211} \emph{IEEE Standard for Information Technology---Telecommunications and Information Exchange between Systems---Part 11: Wireless LAN MAC and PHY Specifications}, IEEE Std 802.11-2020, 2021.
+\bibitem{borisov2001wep} N. Borisov, I. Goldberg and D. Wagner, ``Intercepting mobile communications: The insecurity of 802.11,'' in \emph{Proc. ACM MobiCom}, 2001, pp. 180--189.
+\bibitem{fms2001rc4} S. Fluhrer, I. Mantin and A. Shamir, ``Weaknesses in the key scheduling algorithm of RC4,'' in \emph{Selected Areas in Cryptography (SAC)}, LNCS 2259, 2001, pp. 1--24.
+\bibitem{tews2009wep} E. Tews and M. Beck, ``Practical attacks against WEP and WPA,'' in \emph{Proc. ACM WiSec}, 2009, pp. 79--86.
+\bibitem{ieee80211i} \emph{IEEE Std 802.11i-2004: Amendment 6: Medium Access Control (MAC) Security Enhancements}, IEEE, 2004.
+\bibitem{nist80097} S. Frankel, B. Eydt, L. Owens and K. Scarfone, ``Establishing wireless robust security networks: A guide to IEEE 802.11i,'' NIST Special Publication 800-97, Feb. 2007.
+\bibitem{rfc7664dragonfly} D. Harkins, ``Dragonfly key exchange,'' IETF RFC 7664, Nov. 2015.
+\bibitem{wpa3spec} Wi-Fi Alliance, \emph{WPA3 Specification}, Version 3.0, Dec. 2020.
+\bibitem{kohlios2018wpa3} C. P. Kohlios and T. Hayajneh, ``A comprehensive attack flow model and security analysis for Wi-Fi and WPA3,'' \emph{Electronics}, vol. 7, no. 11, art. 284, 2018.
+\bibitem{vanhoef2017krack} M. Vanhoef and F. Piessens, ``Key reinstallation attacks: Forcing nonce reuse in WPA2,'' in \emph{Proc. ACM CCS}, 2017, pp. 1313--1328.
+\bibitem{vanhoef2020dragonblood} M. Vanhoef and E. Ronen, ``Dragonblood: Analyzing the Dragonfly handshake of WPA3 and EAP-pwd,'' in \emph{Proc. IEEE S\&P}, 2020, pp. 517--533.
+\bibitem{vanhoef2021frag} M. Vanhoef, ``Fragment and forge: Breaking Wi-Fi through frame aggregation and fragmentation,'' in \emph{Proc. USENIX Security}, 2021, pp. 161--178.
+\bibitem{rfc8110owe} D. Harkins and W. Kumari, ``Opportunistic Wireless Encryption,'' IETF RFC 8110, Mar. 2017.
+\bibitem{bellardo2003dos} J. Bellardo and S. Savage, ``802.11 denial-of-service attacks: Real vulnerabilities and practical solutions,'' in \emph{Proc. USENIX Security Symp.}, 2003.
+\bibitem{ieee80211w} \emph{IEEE Std 802.11w-2009: Amendment 4: Protected Management Frames}, IEEE, 2009.
+\bibitem{wscspec} Wi-Fi Alliance, \emph{Wi-Fi Simple Configuration Technical Specification} (Wi-Fi Protected Setup).
+\bibitem{viehboeck2011wps} S. Viehb\"ock, ``Brute forcing Wi-Fi Protected Setup,'' technical report, Dec. 2011.
+\bibitem{bongard2014pixie} D. Bongard, ``Offline bruteforce attack on WiFi Protected Setup,'' presented at Passwordscon, 2014.
+\bibitem{schepers2023framing} D. Schepers, A. Ranganathan and M. Vanhoef, ``Framing frames: Bypassing Wi-Fi encryption by manipulating transmit queues,'' in \emph{Proc. USENIX Security Symp.}, 2023.
+\bibitem{3gpp35206} 3GPP, ``Specification of the MILENAGE algorithm set; Document 2: Algorithm specification,'' TS 35.206.
+\bibitem{3gpp33401} 3GPP, ``3GPP System Architecture Evolution (SAE); Security architecture,'' TS 33.401.
+\bibitem{3gpp33501} 3GPP, ``Security architecture and procedures for 5G system,'' TS 33.501.
+\bibitem{liu2015milenage} J. Liu \emph{et al.}, ``Small tweaks do not help: Differential power analysis of MILENAGE implementations in 3G/4G USIM cards,'' in \emph{Proc. ESORICS}, LNCS 9326, 2015.
+\bibitem{enck2005sms} W. Enck, P. Traynor, P. McDaniel and T. La Porta, ``Exploiting open functionality in SMS-capable cellular networks,'' in \emph{Proc. ACM CCS}, 2005.
+\bibitem{shaik2016lte} A. Shaik, R. Borgaonkar, N. Asokan, V. Niemi and J.-P. Seifert, ``Practical attacks against privacy and availability in 4G/LTE mobile communication systems,'' in \emph{Proc. NDSS}, 2016.
+\bibitem{hussain2018lteinspector} S. R. Hussain, O. Chowdhury, S. Mehnaz and E. Bertino, ``LTEInspector: A systematic approach for adversarial testing of 4G LTE,'' in \emph{Proc. NDSS}, 2018.
+\bibitem{yin2011config} Z. Yin, X. Ma, J. Zheng, Y. Zhou, L. N. Bairavasundaram and S. Pasupathy, ``An empirical study on configuration errors in commercial and open source systems,'' in \emph{Proc. ACM SOSP}, 2011.
+\bibitem{xu2015config} T. Xu and Y. Zhou, ``Systems approaches to tackling configuration errors: A survey,'' \emph{ACM Computing Surveys}, vol. 47, no. 4, art. 70, 2015.
+\bibitem{fogel2015batfish} A. Fogel, S. Fung, L. Pedrosa, M. Walraed-Sullivan, R. Govindan, R. Mahajan and T. Millstein, ``A general approach to network configuration analysis,'' in \emph{Proc. USENIX NSDI}, 2015.
+\bibitem{sarif} OASIS, \emph{Static Analysis Results Interchange Format (SARIF) Version 2.1.0}, OASIS Standard, Mar. 2020.
+\bibitem{bau2010blackbox} J. Bau, E. Bursztein, D. Gupta and J. Mitchell, ``State of the art: Automated black-box web application vulnerability testing,'' in \emph{Proc. IEEE S\&P}, 2010.
+\bibitem{cwe327} MITRE, ``CWE-327: Use of a broken or risky cryptographic algorithm,'' Common Weakness Enumeration. [Online]. Available: \url{https://cwe.mitre.org/data/definitions/327.html}
+\bibitem{cwe1392} MITRE, ``CWE-1392: Use of default credentials,'' Common Weakness Enumeration.
+\bibitem{cwe923} MITRE, ``CWE-923: Improper restriction of communication channel to intended endpoints,'' Common Weakness Enumeration.
+\bibitem{cwe312} MITRE, ``CWE-312: Cleartext storage of sensitive information,'' Common Weakness Enumeration.
+\end{thebibliography}
+\end{document}

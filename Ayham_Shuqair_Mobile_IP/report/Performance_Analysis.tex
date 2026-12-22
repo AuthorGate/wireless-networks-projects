@@ -1,0 +1,62 @@
+\section{Performance Analysis}
+\label{sec:4}
+\subsection{Methodology}
+\textbf{Live emulation.} A correspondent streams 50 voice packets/s (160 bytes) for 34\,s. Three loopback addresses stand for Palestinian 3G, the Israeli network and Wi-Fi; the user moves four times, including a 3\,s coverage hole. Registrations, binding and tunnel are real. Injected assumptions: 35\,ms one-way delay, 0.5\,s radio attach, 2\,s keep-alive timeout and 1\,s session setup.
+
+\textbf{Route simulation.} An \emph{illustrative} 40\,km road resembling Ramallah--Jericho at 60\,km/h with a 5-minute checkpoint stop (2,701 one-second steps); 6 Palestinian and 7 Israeli towers; no Palestinian towers at km 7--13.5, 17--26 and 30--35; Okumura--Hata at 900\,MHz~\cite{rappaport2002}; log-normal shadowing $\sigma{=}6$\,dB correlated over 100\,m~\cite{gudmundson1991}; service threshold $-102$\,dBm. An outage over 5\,s or any network switch gives a new IP; without \myMIP{} that drops the session (3.1\,s to reconnect), with \myMIP{} it costs a 0.07\,s registration; a call dies after 15\,s of silence. Five strategies run on the same 400 trips: A Palestinian SIM only; B A + \myMIP{}; C dual-SIM, strongest signal; D dual-SIM, Palestinian-preferred with $H{=}6$\,dB; E D + \myMIP{} (proposed).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.85\textwidth]{Figures/fig_signal.png}
+\caption{One simulated trip: the Palestinian signal (blue) falls below $-102$\,dBm in the shaded zones, where the Israeli signal (orange) usually remains; the flat stretch is the checkpoint stop.}
+\label{fig:signal}
+\end{figure*}
+
+\subsection{Results}
+\textbf{Live emulation.} With \myMIP{}, 84\% of packets arrived (1,396 of 1,654) and the call never restarted; without it, 48\% (803 of 1,661) with four restarts. Each registration took 72\,ms; silence per network switch was 0.6\,s versus 3.7\,s (Fig.~\ref{fig:demo}).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.85\textwidth]{Figures/fig_demo.png}
+\caption{Packet arrival in the live emulation, without and with \myMIP{}; dashed lines mark network changes.}
+\label{fig:demo}
+\end{figure*}
+
+\begin{table}[!t]
+\centering
+\caption{Mean per trip over 400 simulated trips}
+\label{tab:results}
+\footnotesize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Strategy & Dropped & Interr. & Switches & On PS & Usable \\
+\midrule
+A & 16.9 & 371\,s & 0 & 100\% & 86.3\% \\
+B & 2.8 & 338\,s & 0 & 100\% & 87.5\% \\
+C & 71.4 & 258\,s & 71.4 & 52.1\% & 90.5\% \\
+D & 44.9 & 177\,s & 44.9 & 72.7\% & 93.4\% \\
+\textbf{E} & \textbf{0} & \textbf{44\,s} & 44.9 & 72.7\% & \textbf{98.4\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Route simulation.} Table~\ref{tab:results} and Fig.~\ref{fig:strategies} show that E removed every dropped session and cut interruption by 75\% against D and 88\% against A. \myMIP{} alone (B) fixes continuity but not coverage; a second network alone (C, D) fills holes but drops the call at each of its 45--71 switches; together (E) they solve both.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.85\textwidth]{Figures/fig_strategies.png}
+\caption{Dropped sessions and interruption per trip for the five strategies.}
+\label{fig:strategies}
+\end{figure*}
+
+\textbf{Hysteresis.} Raising $H$ from 0 to 12\,dB cut switches from 100 to 19 but lowered time on the Palestinian network from 82.5\% to 63.5\%; at every setting \myMIP{} cut interruption 3--4 times (Fig.~\ref{fig:hyst}). With \myMIP{}, $H$ can follow the user's network preference; 6\,dB keeps 73\% of the trip on the Palestinian network.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.9\textwidth]{Figures/fig_hysteresis.png}
+\caption{Effect of the hysteresis margin (100 trips).}
+\label{fig:hyst}
+\end{figure*}
+
+\subsection{Limitations}
+Results are simulated and emulated, not field measurements; tower positions are illustrative and timing values assumed. Holes longer than 15\,s still drop sessions. The protocol follows RFC~5944's logic with its own UDP framing, and the prototype tunnel is not encrypted (WireGuard or DTLS would be needed). Deployment would host the \myHA{} at a Palestinian university or ISP and ship the mobile node as an Android VPN app.

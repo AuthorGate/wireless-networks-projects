@@ -1,0 +1,17 @@
+\section{Introduction}
+\label{sec:1}
+The Internet was designed for fixed hosts. An IP address names both \emph{who} a host is and \emph{where} it is attached, and TCP and UDP sessions are bound to that address. When a phone changes its point of attachment and receives a new address, every session bound to the old one breaks. Mobility management exists to hide these changes from applications.
+
+In most countries this matters mainly at the edges of one operator's network. In the West Bank it is the normal state of travel:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Coverage holes.} Palestinian operators cannot operate in Area~C, more than 60\% of the West Bank~\cite{worldbank2016}; Jawwal's CEO reported that users between Ramallah and Jericho are disconnected several times because antennas may not be placed near settlements~\cite{aljazeera2013}.
+  \item \textbf{Two competing networks.} Israeli operators held more than 20\% of the West Bank market~\cite{worldbank2016}, with estimates of up to 30\% of users carrying Israeli SIMs~\cite{aljazeera2013}. Each switch of operator changes the IP address.
+  \item \textbf{Checkpoints.} Long waits happen in poor coverage, and users join any available Wi-Fi, a third network.
+  \item \textbf{Older radio and NAT.} Palestinian 3G started only in 2018; a 4G upgrade was approved in January 2026~\cite{reuters2026} and was still in preparation in August 2026~\cite{jawwal2026}. Subscribers sit behind \myCGNAT{}, which classic IP-in-IP tunnels cannot cross.
+\end{itemize}
+
+Better coverage alone would not solve the problem: users would still move between Palestinian, Israeli and Wi-Fi networks. \myMIP{}~\cite{rfc5944} does not create coverage; it makes network changes invisible to applications.
+
+\textbf{Research question.} Can a \myMIP{} design, built from the open-source code provided for the course and adapted to \myCGNAT{}, keep sessions alive across these Palestinian-specific mobility events, and by how much?
+
+\textbf{Contributions.} (1)~A mobility monitor modified from \texttt{android-ip-rotator-adb}~\cite{rotator}; (2)~a working Mobile IPv4-style home agent and mobile node over UDP with authenticated registration and reverse tunnelling~\cite{rfc3024}; (3)~a Monte-Carlo route simulation extended from the course handover experiment~\cite{mcclab}, plus a live emulation on real sockets. Gaza, with destroyed infrastructure and 2G service, needs a separate study.

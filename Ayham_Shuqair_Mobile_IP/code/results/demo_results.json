@@ -1,0 +1,113 @@
+{
+  "assumptions": {
+    "ASSUMED_WAN_ONE_WAY": 0.035,
+    "ASSUMED_L2_ATTACH": 0.5,
+    "ASSUMED_APP_DETECT": 2.0,
+    "ASSUMED_APP_SETUP": 1.0
+  },
+  "journey": [
+    [
+      0.0,
+      "start on Palestinian 3G",
+      "127.0.1.1",
+      0.0
+    ],
+    [
+      6.0,
+      "settlement zone: switch to Israeli network",
+      "127.0.2.1",
+      0.0
+    ],
+    [
+      12.0,
+      "back to Palestinian 3G",
+      "127.0.1.1",
+      0.0
+    ],
+    [
+      18.0,
+      "coverage hole near checkpoint, then Palestinian 3G",
+      "127.0.1.1",
+      3.0
+    ],
+    [
+      26.0,
+      "Wi-Fi hotspot at checkpoint queue",
+      "127.0.3.1",
+      0.0
+    ]
+  ],
+  "pps": 50,
+  "mobile_ip": {
+    "sent": 1654,
+    "received": 1396,
+    "session_kept": true,
+    "outages": [
+      {
+        "at_s": 5.98,
+        "length_s": 0.595
+      },
+      {
+        "at_s": 11.99,
+        "length_s": 0.596
+      },
+      {
+        "at_s": 17.99,
+        "length_s": 3.603
+      },
+      {
+        "at_s": 26.0,
+        "length_s": 0.574
+      }
+    ],
+    "registration_ms": [
+      72.5,
+      72.1,
+      72.5,
+      71.6
+    ],
+    "ha_stats": {
+      "registrations": 5,
+      "tunnelled_to_mn": 1654,
+      "tunnelled_from_mn": 0,
+      "dropped_no_binding": 0
+    },
+    "ip_seen_by_cn": "10.70.0.2",
+    "summary": {
+      "delivery_ratio": 0.844,
+      "outage_count": 4,
+      "total_outage_s": 5.37,
+      "median_outage_s": 0.595
+    }
+  },
+  "baseline": {
+    "sent": 1661,
+    "received": 803,
+    "session_kept": false,
+    "sessions_created": 5,
+    "outages": [
+      {
+        "at_s": 5.99,
+        "length_s": 3.667
+      },
+      {
+        "at_s": 11.99,
+        "length_s": 3.668
+      },
+      {
+        "at_s": 18.0,
+        "length_s": 6.659
+      },
+      {
+        "at_s": 25.99,
+        "length_s": 3.657
+      }
+    ],
+    "summary": {
+      "delivery_ratio": 0.4834,
+      "outage_count": 4,
+      "total_outage_s": 17.65,
+      "median_outage_s": 3.667
+    }
+  }
+}
