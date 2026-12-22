@@ -1,0 +1,27 @@
+========== INITIAL BASELINE ==========
+
+Topology:
+Single topology, random seed 42.
+
+Cases:
+1. CellularOnly
+2. RandomReuse
+
+CellularOnly:
+Active cellular links: 4
+Cellular outage: 0%
+D2D links: Not active
+
+RandomReuse:
+Active cellular links: 4
+Cellular links in outage: 3
+Cellular outage: 75%
+Active D2D pairs: 8
+D2D outage: 0%
+
+Results:
+Results/initial_baseline.csv
+
+Validation:
+Baseline consistency check passed.
+Exit code: 0

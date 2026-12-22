@@ -1,0 +1,27 @@
+========== SIONNA RT INSTALLATION ==========
+
+Package:
+sionna-rt
+
+Version:
+2.2.0
+
+Environment:
+.venv-sionna-rt
+
+Python:
+3.12.3
+
+Core Dependencies:
+Mitsuba: 3.9.1
+Dr.Jit: 1.5.0
+NumPy: 2.5.5
+SciPy: 1.18.1
+
+Installation:
+Successfully installed Sionna RT and its dependencies.
+
+Installation exit code: 0
+
+Exact package versions:
+Configs/sionna_rt_environment_final.txt
