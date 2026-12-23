@@ -1,0 +1,29 @@
+========== THRESHOLD ALLOCATION DECISIONS ==========
+
+Topology:
+Single topology, random seed 42.
+
+D2D Power:
+Fixed at 10 dBm.
+
+Cellular SINR Thresholds:
+0, 3, 6, 10 dB.
+
+D2D Admission:
+8 / 8 pairs admitted at every threshold.
+
+Protected Cellular Links:
+3
+
+Minimum Protected Cellular SINR:
+0 dB threshold: 6.078941 dB
+3 dB threshold: 6.078941 dB
+6 dB threshold: 6.078941 dB
+10 dB threshold: 14.836224 dB
+
+Validation:
+All protection checks passed.
+
+Results:
+Results/building_threshold_links.csv
+Results/building_threshold_summary.csv

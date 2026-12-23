@@ -1,0 +1,23 @@
+========== INITIAL GREEDY ALLOCATION ==========
+
+Topology:
+Single topology, random seed 42.
+
+Algorithm:
+Greedy Resource Allocation.
+
+Admitted D2D pairs:
+8 / 8
+
+Unscheduled D2D pairs:
+0
+
+Validation:
+Final active-link SINR constraints passed.
+
+Results:
+Results/initial_greedy.csv
+Results/initial_greedy_decisions.csv
+
+Execution:
+Exit code: 0

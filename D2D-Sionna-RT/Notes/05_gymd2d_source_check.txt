@@ -1,0 +1,21 @@
+========== GYMD2D SOURCE REFERENCE ==========
+
+Repository:
+https://github.com/davidcotton/gym-d2d
+
+Commit:
+c14d150bb2715a352e277e5ebb8d84362f157684
+
+Package:
+gym_d2d
+
+Version:
+0.0.3
+
+Installation Source:
+Installed from the GitHub repository at the
+specified commit.
+
+Package Type:
+Device-to-Device (D2D) communication
+OpenAI Gym environment.
